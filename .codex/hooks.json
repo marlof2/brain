@@ -1,0 +1,43 @@
+{
+  "description": "Brain: recuperação de contexto e diagnóstico de deriva.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"$(git rev-parse --show-toplevel)/brain/brain.sh\" hook SessionStart codex",
+            "timeout": 15,
+            "statusMessage": "Carregando o Brain",
+            "additionalContextLimit": 2000
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"$(git rev-parse --show-toplevel)/brain/brain.sh\" hook UserPromptSubmit codex",
+            "timeout": 15,
+            "statusMessage": "Consultando notas do Brain",
+            "additionalContextLimit": 2000
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"$(git rev-parse --show-toplevel)/brain/brain.sh\" hook Stop codex",
+            "timeout": 180,
+            "statusMessage": "Conferindo o Brain antes de encerrar"
+          }
+        ]
+      }
+    ]
+  }
+}

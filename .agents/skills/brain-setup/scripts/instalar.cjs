@@ -1,0 +1,391 @@
+#!/usr/bin/env node
+'use strict'
+
+// Instala, verifica ou atualiza os componentes portáteis a partir do Git oficial.
+const childProcess = require('node:child_process')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+const { LOCK, MANIFESTS, VERSION, source, snapshot, hash, receipt, localFile, readReceipt } = require('./origem.cjs')
+
+const VALUE_OPTIONS = new Set(['project-root', 'name', 'verificar-integracao', 'source', 'ref', 'base-ref', 'base-source'])
+const DEFAULT_SOURCE = 'https://github.com/marlof2/brain.git'
+const FLAGS = new Set(['atualizar', 'aplicar'])
+
+function usage() {
+  return [
+    'Uso: node instalar.cjs --project-root CAMINHO [--source REPOSITORIO] [--ref REF] [--name NOME]',
+    '',
+    'Instala brain/ limpo; recusa um brain/ existente (use a skill brain-setup).',
+    'Integrações: Claude Code e Codex. --name assume o nome da pasta do projeto.',
+    'Use --verificar-integracao codex|claude para conferir um destino sem escrever.',
+    '--atualizar prevê as mudanças. Some --aplicar para executar.',
+    'Uma instalação legada requer --base-ref REF e, se necessário, --base-source REPOSITORIO.',
+  ].join('\n')
+}
+
+function parseArgs(argv) {
+  const options = {}
+  for (let index = 0; index < argv.length; index += 1) {
+    const argument = argv[index]
+    if (argument === '--help' || argument === '-h') {
+      process.stdout.write(usage() + '\n')
+      process.exit(0)
+    }
+    if (!argument.startsWith('--')) throw new Error('Argumento inesperado: ' + argument)
+    const key = argument.slice(2)
+    if (FLAGS.has(key)) {
+      options[key] = true
+      continue
+    }
+    if (!VALUE_OPTIONS.has(key)) throw new Error('Opção desconhecida: ' + argument)
+    const value = argv[index + 1]
+    if (value === undefined || value.startsWith('--')) throw new Error('Valor ausente para ' + argument)
+    index += 1
+    options[key.replaceAll('-', '_')] = value
+  }
+  if (!options.project_root) throw new Error('--project-root é obrigatório')
+  if (options.verificar_integracao !== undefined && !['codex', 'claude'].includes(options.verificar_integracao)) {
+    throw new Error('--verificar-integracao aceita codex ou claude')
+  }
+  if ((options.aplicar || options.base_ref || options.base_source) && !options.atualizar ||
+      options.base_source && !options.base_ref ||
+      options.atualizar && options.verificar_integracao) throw new Error('Opções incompatíveis.')
+  return options
+}
+
+function writeNew(file, content) {
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  let descriptor
+  try {
+    descriptor = fs.openSync(file, 'wx')
+    fs.writeFileSync(descriptor, content, 'utf8')
+  } catch (error) {
+    if (error && error.code === 'EEXIST') throw new Error('Recusado sobrescrever: ' + file)
+    throw error
+  } finally {
+    if (descriptor !== undefined) fs.closeSync(descriptor)
+  }
+}
+
+function canCreateAdapter(root, file, preserved) {
+  let current = root
+  for (const part of path.relative(root, file).split(path.sep)) {
+    current = path.join(current, part)
+    const stat = fs.lstatSync(current, { throwIfNoEntry: false })
+    if (stat && (current === file || !stat.isDirectory())) {
+      preserved.add(current)
+      return false
+    }
+  }
+  return true
+}
+
+function writeAdapterIfMissing(root, relative, content, preserved) {
+  const file = path.join(root, relative)
+  if (canCreateAdapter(root, file, preserved)) writeNew(file, content)
+}
+
+function expandHome(input) {
+  if (input === '~') return os.homedir()
+  if (input.startsWith('~' + path.sep) || input.startsWith('~/') || input.startsWith('~\\')) {
+    return path.join(os.homedir(), input.slice(2))
+  }
+  return input
+}
+
+function git(root, args) {
+  return childProcess.spawnSync('git', args, { cwd: root, encoding: 'utf8' })
+}
+
+function agentEntry(name, files) {
+  const section = files.get('.agents/skills/brain-setup/references/entrada-agentes.md').toString('utf8')
+  return '# ' + name + ' — trabalho assistido por IA\n\n' + section
+}
+
+const RESOURCE_ANCHORS = ['brain/INDICE.md', 'brain-fluxo', 'brain-setup', 'brain-init', 'brain-audit', 'brain-update',
+  'Workflows por Risco', 'brain.sh harness', 'brain.sh finalizar', 'brain.sh modelos-executados']
+
+function manifestIssues(content, reference) {
+  let config
+  try { config = JSON.parse(content) } catch { return ['JSON inválido'] }
+  if (!config || typeof config !== 'object' || Array.isArray(config)) return ['esperado um objeto JSON']
+  const expected = JSON.parse(reference)
+  const issues = []
+  for (const [event, groups] of Object.entries(expected.hooks)) {
+    const actual = config.hooks?.[event]
+    for (const group of groups) {
+      const matchingHooks = Array.isArray(actual) ? actual.flatMap(entry =>
+        entry && (entry.matcher ?? '') === (group.matcher ?? '') && Array.isArray(entry.hooks) ? entry.hooks : []) : []
+      for (const hook of group.hooks) {
+        const matches = matchingHooks.filter(item => item?.type === hook.type &&
+          typeof item.command === 'string' && item.command.trim() === hook.command)
+        const label = group.matcher ? event + ' (' + group.matcher + ')' : event
+        if (matches.length !== 1) issues.push(label + (matches.length ? ' duplicado' : ' ausente ou divergente'))
+      }
+    }
+  }
+  for (const [kind, rules] of Object.entries(expected.permissions ?? {})) {
+    for (const rule of rules) {
+      const configured = config.permissions?.[kind]
+      if (!Array.isArray(configured) || !configured.includes(rule)) issues.push('revisar regra ' + kind + ' ' + rule)
+    }
+  }
+  return issues
+}
+
+function entryIssues(root, file, reference) {
+  const target = path.join(root, file)
+  if (!fs.existsSync(target)) return ['arquivo ausente ou inacessível']
+  if (!fs.realpathSync(target).startsWith(root + path.sep) || !fs.statSync(target).isFile()) {
+    return ['esperado arquivo regular dentro do repositório']
+  }
+  const content = fs.readFileSync(target, 'utf8')
+  if (file.endsWith('.json')) return manifestIssues(content, reference)
+  const prose = content.replace(/<!--[\s\S]*?-->/g, '').replace(/%20/gi, ' ')
+  if (file === 'CLAUDE.md') return /^\s*@(?:\.\/)?AGENTS\.md[ \t]*$/m.test(prose) ? [] : ['importar @AGENTS.md']
+  return RESOURCE_ANCHORS.filter(anchor => !prose.includes(anchor)).map(anchor => 'incluir ' + anchor)
+}
+
+function findSkills(files) {
+  return [...files.keys()]
+    .map(file => file.match(/^\.agents\/skills\/(brain-[\w-]+)\/SKILL\.md$/)?.[1]).filter(Boolean)
+}
+
+function verifyIntegration(root, client, files) {
+  const manifest = client === 'codex' ? '.codex/hooks.json' : '.claude/settings.json'
+  const entries = client === 'codex' ? ['AGENTS.md', manifest] : ['AGENTS.md', 'CLAUDE.md', manifest]
+  const issues = entries.flatMap(file => entryIssues(root, file, files.get(file))
+    .map(issue => file + ' — ' + issue))
+  const discovery = client === 'codex' ? '.agents/skills/' : '.claude/skills/'
+  const native = client === 'codex' ? /^\.codex\/agents\// : /^\.claude\/(?:agents|rules|workflows)\//
+  const required = ['brain/brain.sh', ...findSkills(files).map(skill => discovery + skill + '/SKILL.md'),
+    ...[...files.keys()].filter(file => native.test(file))]
+  for (const file of required) {
+    const target = path.join(root, file)
+    if (!fs.existsSync(target) || !fs.statSync(target).isFile()) issues.push(file + ' — ausente ou inacessível')
+  }
+  if (issues.length) {
+    for (const issue of issues) console.log('Pendência de integração: ' + issue)
+    process.exitCode = 2
+  } else console.log('Integração ' + client + ': entrada, manifesto e arquivos nativos conferidos.')
+}
+
+function linkClaudeSkills(root, skills, preserved) {
+  for (const name of skills) {
+    const claudeSkill = path.join(root, '.claude/skills', name)
+    const sharedSkill = path.join(root, '.agents/skills', name, 'SKILL.md')
+    if (!canCreateAdapter(root, claudeSkill, preserved) || !fs.existsSync(sharedSkill) ||
+      !fs.realpathSync(sharedSkill).startsWith(root + path.sep)) continue
+    fs.mkdirSync(path.dirname(claudeSkill), { recursive: true })
+    try {
+      fs.symlinkSync('../../.agents/skills/' + name, claudeSkill, 'dir')
+    } catch (error) {
+      if (error.code === 'EEXIST') preserved.add(claudeSkill)
+      else if (process.platform === 'win32' && ['EPERM', 'EACCES'].includes(error.code)) {
+        console.log('Claude Code: consulte o procedimento em .agents/skills/' + name + '/SKILL.md.')
+      } else throw error
+    }
+  }
+}
+
+// Entrada e manifestos existentes são preservados. O diagnóstico lista o que mesclar.
+function integrate(root, name, files, preserved, toMerge) {
+  const checks = [
+    ['AGENTS.md', agentEntry(name, files)],
+    ['CLAUDE.md', '@AGENTS.md\n'],
+    ...MANIFESTS.map(file => [file, files.get(file)]),
+  ]
+  for (const [file, content] of checks) {
+    const target = path.join(root, file)
+    if (canCreateAdapter(root, target, preserved)) writeNew(target, content)
+    else {
+      const issues = entryIssues(root, file, content)
+      if (issues.length) toMerge.push(file + ' — ' + issues.join(', '))
+    }
+  }
+}
+
+function report(preserved, toMerge) {
+  for (const file of preserved) process.stdout.write('Preservado por já existir: ' + file + '\n')
+  for (const file of toMerge) process.stdout.write('Mesclar pela referência do cliente: ' + file + '\n')
+  process.stdout.write('Execute: ./brain/brain.sh verificar e ./brain/brain.sh harness\n')
+}
+
+function install(root, vault, name, { files, version }, record) {
+  fs.mkdirSync(vault)
+  try {
+    for (const [file, content] of files) {
+      if (file.startsWith('brain/')) writeNew(path.join(root, file), content)
+    }
+    if (process.platform !== 'win32') fs.chmodSync(path.join(vault, 'brain.sh'), 0o755)
+    const prepare = childProcess.spawnSync('sh', [path.join(vault, 'brain.sh'), 'preparar',
+      '--name=' + name, '--versao-nucleo=' + version], { cwd: root, stdio: 'inherit' })
+    if (prepare.error) throw prepare.error
+    if (prepare.status !== 0) throw new Error('Falha ao criar a camada Projeto.')
+  } catch (error) {
+    fs.rmSync(vault, { recursive: true, force: true })
+    throw error
+  }
+
+  const preserved = new Set()
+  const toMerge = []
+  integrate(root, name, files, preserved, toMerge)
+  for (const [file, content] of files) {
+    if (file.startsWith('.') && !MANIFESTS.includes(file)) writeAdapterIfMissing(root, file, content, preserved)
+  }
+  linkClaudeSkills(root, findSkills(files), preserved)
+  writeNew(path.join(root, LOCK), record)
+  process.stdout.write('Brain instalado em: ' + vault + ' (Núcleo ' + version + ')\n')
+  report(preserved, toMerge)
+}
+
+function legacyReceipt(origin, options) {
+  if (!options.base_ref) throw new Error('Instalação legada: identifique a origem anterior com --base-ref e, se necessário, --base-source.')
+  const previous = options.base_source ? source(options.base_source) : origin
+  return receipt(previous, options.base_ref, snapshot(previous, options.base_ref, { legacy: true }))
+}
+
+function replaceFile(root, file, content, mode) {
+  const target = path.join(root, file)
+  if (!content) {
+    fs.unlinkSync(target)
+    return
+  }
+  const parent = path.dirname(target)
+  fs.mkdirSync(parent, { recursive: true })
+  const directory = fs.mkdtempSync(path.join(parent, '.brain-atualizar-'))
+  try {
+    const temporary = path.join(directory, 'arquivo')
+    fs.writeFileSync(temporary, content, { mode })
+    fs.renameSync(temporary, target)
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true })
+  }
+}
+
+function update(root, next, base, expected, json, apply) {
+  const changes = []
+  const conflicts = []
+  const files = new Set([...Object.keys(base.arquivos), ...Object.keys(expected.arquivos)])
+  for (const file of files) {
+    const previous = base.arquivos[file]
+    const incoming = expected.arquivos[file]
+    if (previous === incoming) continue
+    const local = localFile(root, file)
+    const actual = local && hash(local)
+    if (actual === incoming) continue
+    if (actual !== previous) {
+      conflicts.push(file)
+      continue
+    }
+    const content = incoming ? next.files.get(file) : undefined
+    changes.push({ file, local, content })
+    console.log((!local ? 'Adicionar' : !content ? 'Remover' : 'Atualizar') + ': ' + file)
+  }
+
+  const manifest = 'brain/MANIFESTO.md'
+  const local = localFile(root, manifest)
+  const localVersion = local?.toString().match(VERSION)?.[2]
+  if (localVersion !== base.versao && localVersion !== next.version) conflicts.push(manifest)
+  else if (localVersion !== next.version) {
+    const content = local.toString().replace(VERSION, (_, key) => key + next.version)
+    changes.push({ file: manifest, local, content })
+    console.log('Atualizar versão do Núcleo: ' + localVersion + ' → ' + next.version)
+  }
+  const saved = localFile(root, LOCK)
+  if (saved?.toString() !== json) changes.push({ file: LOCK, local: saved, content: json })
+  if (conflicts.length) throw new Error('Alterações locais exigem mesclagem antes de atualizar:\n' + conflicts.join('\n'))
+
+  for (const file of MANIFESTS) {
+    const issues = entryIssues(root, file, next.files.get(file))
+    if (issues.length) console.log('Revisar integração: ' + file + ' — ' + issues.join(', '))
+  }
+  const entry = entryIssues(root, 'AGENTS.md')
+  if (entry.length) console.log('Revisar integração: AGENTS.md — ' + entry.join(', '))
+  console.log('Origem: ' + expected.origem + ' (' + expected.ref + ', ' + expected.commit + ')')
+  if (!apply) {
+    console.log(changes.length ? 'Prévia concluída. Use --aplicar para executar.' : 'Nenhuma atualização pendente.')
+    return
+  }
+
+  const written = []
+  try {
+    for (const change of changes) {
+      const { file, local, content } = change
+      const current = localFile(root, file)
+      if ((current && hash(current)) !== (local && hash(local))) throw new Error('Arquivo mudou durante a atualização: ' + file)
+      change.mode = local ? fs.statSync(path.join(root, file)).mode & 0o777 : file === 'brain/brain.sh' ? 0o755 : 0o644
+      replaceFile(root, file, content, change.mode)
+      written.push(change)
+    }
+    linkClaudeSkills(root, findSkills(next.files), new Set())
+  } catch (error) {
+    for (const { file, local, mode } of written.reverse()) replaceFile(root, file, local, mode)
+    throw error
+  }
+  console.log(changes.length ? 'Brain atualizado. Revise o diff e execute ./brain/brain.sh finalizar.' : 'Nenhuma atualização pendente.')
+}
+
+function main() {
+  let options
+  try {
+    options = parseArgs(process.argv.slice(2))
+  } catch (error) {
+    process.stderr.write(error.message + '\n\n' + usage() + '\n')
+    process.exitCode = 1
+    return
+  }
+  const destination = path.resolve(expandHome(options.project_root))
+  if (!fs.existsSync(destination) || !fs.statSync(destination).isDirectory()) {
+    process.stderr.write('project-root inexistente ou inválido\n')
+    process.exitCode = 1
+    return
+  }
+  const root = fs.realpathSync(destination)
+  const top = git(root, ['rev-parse', '--show-toplevel'])
+  if (top.status !== 0 || fs.realpathSync(top.stdout.trim()) !== root) {
+    throw new Error('Aponte --project-root para a raiz de um repositório Git inicializado.')
+  }
+  const vault = path.join(root, 'brain')
+  const existing = fs.lstatSync(vault, { throwIfNoEntry: false })
+  if (!options.atualizar && !options.verificar_integracao && existing) {
+    throw new Error('Já existe brain/. Use brain-setup para diagnóstico e brain-update para atualizar.')
+  }
+  const current = readReceipt(root)
+  const origin = source(options.source || current?.origem || DEFAULT_SOURCE)
+  const ref = options.ref || current?.ref || 'HEAD'
+  const name = options.name || path.basename(root)
+  if (options.verificar_integracao) {
+    const checkedRef = !options.source && !options.ref && current ? current.commit : ref
+    verifyIntegration(root, options.verificar_integracao, snapshot(origin, checkedRef).files)
+    return
+  }
+  if (options.atualizar && !existing?.isDirectory()) throw new Error('Brain ausente. Use brain-setup.')
+  const next = snapshot(origin, ref)
+  const nextReceipt = receipt(origin, ref, next)
+  const json = JSON.stringify(nextReceipt, null, 2) + '\n'
+  const lockDir = path.join(git(root, ['rev-parse', '--absolute-git-dir']).stdout.trim(), 'brain-distribuicao.lock')
+  const apply = !options.atualizar || options.aplicar
+  if (apply) fs.mkdirSync(lockDir)
+  try {
+    if (options.atualizar) {
+      const latest = readReceipt(root)
+      if (JSON.stringify(latest) !== JSON.stringify(current)) throw new Error('O Brain mudou durante a consulta. Repita.')
+      if (latest && options.base_ref) throw new Error('--base-ref só se aplica a instalações legadas.')
+      const base = latest || legacyReceipt(origin, options)
+      update(root, next, base, nextReceipt, json, options.aplicar)
+    } else install(root, vault, name, next, json)
+  } finally {
+    if (apply) fs.rmdirSync(lockDir)
+  }
+}
+
+if (require.main === module) {
+  try {
+    main()
+  } catch (error) {
+    process.stderr.write((error && error.message ? error.message : String(error)) + '\n')
+    process.exitCode = 1
+  }
+}
