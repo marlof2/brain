@@ -9,6 +9,8 @@ const path = require('node:path')
 const LOCK = 'brain/.distribuicao.json'
 const CLIENTS = ['codex', 'claude', 'kiro']
 const INTEGRATIONS = 'brain/integracoes/'
+const OBSIDIAN = INTEGRATIONS + 'obsidian/'
+const OBSIDIAN_FILES = ['app.json', 'templates.json', '.gitignore']
 const MANIFESTS = ['.claude/settings.json', '.codex/hooks.json']
 const SKILLS = 'brain/skills/'
 const LEGACY_SKILLS = '.agents/skills/'
@@ -32,6 +34,7 @@ function managed(file, legacy = false) {
       /[\\:\p{Cc}]/u.test(file)) return false
   if (OLD_FILES.has(file)) return legacy
   if (/^\.agents\/skills\/brain-[\w-]+\//.test(file)) return legacy
+  if (file.startsWith(OBSIDIAN)) return OBSIDIAN_FILES.includes(file.slice(OBSIDIAN.length))
   if (file.startsWith(INTEGRATIONS)) return nativeFile('.' + file.slice(INTEGRATIONS.length))
   if (file.startsWith('.')) return legacy && (nativeFile(file) && !MANIFESTS.includes(file) ||
     /^\.kiro\/skills\/brain-[\w-]+\/SKILL\.md$/.test(file))
@@ -76,7 +79,7 @@ function snapshot(repository, ref, { legacy = false } = {}) {
     const tree = runGit(temporary, ['ls-tree', '-rz', commit]).toString().split('\0').filter(Boolean)
     const setup = 'brain-setup/SKILL.md'
     const oldLayout = legacy && !tree.some(entry => entry.endsWith('\t' + SKILLS + setup))
-    const oldIntegration = legacy && !tree.some(entry => entry.split('\t')[1]?.startsWith(INTEGRATIONS))
+    const oldIntegration = legacy && !tree.some(entry => MANIFESTS.some(file => entry.endsWith('\t' + templatePath(file))))
     const skillRoot = oldLayout ? LEGACY_SKILLS : SKILLS
     const paths = []
     for (const entry of tree) {
@@ -99,7 +102,7 @@ function snapshot(repository, ref, { legacy = false } = {}) {
     runGit(temporary, ['checkout-index', '-z', '--stdin'], Buffer.from(paths.join('\0') + '\0'))
     const files = new Map(paths.map(file => [file, fs.readFileSync(path.join(temporary, file))]))
     if (!oldIntegration) {
-      for (const file of paths.filter(file => file.startsWith(INTEGRATIONS))) {
+      for (const file of paths.filter(file => file.startsWith(INTEGRATIONS) && !file.startsWith(OBSIDIAN))) {
         files.set('.' + file.slice(INTEGRATIONS.length), files.get(file))
       }
     }
@@ -165,4 +168,4 @@ function readReceipt(root) {
   return record
 }
 
-module.exports = { LOCK, MANIFESTS, CLIENTS, selected, SKILLS, LEGACY_SKILLS, VERSION, managed, templatePath, source, snapshot, hash, receipt, localFile, readReceipt }
+module.exports = { LOCK, MANIFESTS, OBSIDIAN, OBSIDIAN_FILES, CLIENTS, selected, SKILLS, LEGACY_SKILLS, VERSION, managed, templatePath, source, snapshot, hash, receipt, localFile, readReceipt }

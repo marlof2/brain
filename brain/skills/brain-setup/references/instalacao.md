@@ -36,7 +36,7 @@ do projeto e executar o instalador que está em
    - `Preservado por já existir`: arquivo preexistente mantido pelo instalador.
    - `Mesclar pela referência do cliente`: arquivo com itens pendentes. Use a
      referência do cliente para resolver cada item e preserve as configurações locais.
-4. Siga as etapas 5 a 8 da skill para conferir e verificar a integração.
+4. Siga as etapas 6 a 9 da skill para conferir e verificar a integração.
 
 A instalação base cria `brain/` e, se estiver ausente, `AGENTS.md`. Somente
 o cliente escolhido recebe sua configuração nativa:
@@ -56,6 +56,27 @@ e `Registros/vinculos.json` vazio. PHP/Laravel é a referência das notas inicia
 Quando o instalador encontra a aplicação Laravel, a nota de contexto usa o
 `composer.json` de destino. Para preencher as notas com o conhecimento local,
 use a skill `brain-init` já instalada quando isso fizer parte do pedido.
+
+## Obsidian opcional
+
+Na primeira instalação, o terminal pergunta se você quer usar o Brain no
+Obsidian. Digite `s` para aceitar ou pressione Enter para seguir com Markdown.
+Se um agente executar o setup sem terminal, ele segue a escolha solicitada
+ao usuário com `--obsidian sim` ou `--obsidian nao`.
+
+- **Com Obsidian:** o setup cria `brain/.obsidian/` a partir dos modelos
+  versionados no Brain. Abra a pasta `brain/` como vault. O perfil inicial
+  usa links Markdown relativos e aponta os Templates para
+  `Nucleo/_Templates`.
+- **Sem Obsidian:** o setup entrega as mesmas notas e links em Markdown. A
+  pasta `brain/.obsidian/` só é criada quando você escolhe usar o aplicativo.
+
+Para preparar uma instalação que já existe, rode o instalador local com
+`--obsidian sim`. Preferências existentes são preservadas. A atualização do
+Brain mantém a configuração do aplicativo local ao projeto.
+
+Veja [o armazenamento do Obsidian](https://obsidian.md/help/data-storage) e
+[as opções de links](https://obsidian.md/help/settings).
 
 ## Reparo da estrutura existente
 
@@ -110,8 +131,8 @@ Use `./brain/brain.sh metricas` para gerar o painel local ou
 | `.codex/hooks.json` | Eventos `SessionStart`, `UserPromptSubmit` e `Stop` do Codex. Preserve outros hooks e mantenha uma entrada do Brain por evento. |
 | `CLAUDE.md` e `.claude/settings.json` | O primeiro importa `@AGENTS.md`. O segundo configura os hooks e permissões do Claude Code. Veja a [referência do Claude Code](clientes/claude-code.md). |
 
-Neste repositório, `.agents/hooks.json` corresponde ao Antigravity. A distribuição
-integra Codex, Claude Code e Kiro.
+A distribuição integra Codex, Claude Code e Kiro. Outros clientes podem ler
+`AGENTS.md` e as skills do Brain diretamente.
 
 Depois de resolver as pendências, confira os arquivos instalados para o cliente
 em uso. Exemplo para Codex, na raiz do projeto:

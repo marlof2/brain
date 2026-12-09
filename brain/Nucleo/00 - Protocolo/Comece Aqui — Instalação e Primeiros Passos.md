@@ -28,7 +28,9 @@ Os procedimentos são skills conduzidas pelo próprio agente de IA:
 
 Para instalar pela primeira vez, peça ao agente que siga o README do
 [repositório oficial do Brain](https://github.com/marlof2/brain).
-Após a instalação, o `AGENTS.md` orienta a leitura das skills em `brain/skills/`.
+O setup pergunta se você quer abrir `brain/` no Obsidian. As mesmas notas
+funcionam em Markdown com ou sem o aplicativo. Após a instalação, o
+`AGENTS.md` orienta a leitura das skills em `brain/skills/`.
 
 Garantias que valem para qualquer instalação:
 

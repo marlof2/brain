@@ -6,9 +6,10 @@ const childProcess = require('node:child_process')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
-const { LOCK, MANIFESTS, CLIENTS, selected, SKILLS, LEGACY_SKILLS, VERSION, source, snapshot, hash, receipt, localFile, readReceipt } = require('./origem.cjs')
+const { createInterface } = require('node:readline')
+const { LOCK, MANIFESTS, OBSIDIAN, OBSIDIAN_FILES, CLIENTS, selected, SKILLS, LEGACY_SKILLS, VERSION, source, snapshot, hash, receipt, localFile, readReceipt } = require('./origem.cjs')
 
-const VALUE_OPTIONS = new Set(['project-root', 'name', 'verificar-integracao', 'source', 'ref', 'base-ref', 'base-source', 'client'])
+const VALUE_OPTIONS = new Set(['project-root', 'name', 'verificar-integracao', 'source', 'ref', 'base-ref', 'base-source', 'client', 'obsidian'])
 const DEFAULT_SOURCE = 'https://github.com/marlof2/brain.git'
 const FLAGS = new Set(['atualizar', 'aplicar'])
 
@@ -18,6 +19,7 @@ function usage() {
     '',
     'Instala brain/ limpo; recusa um brain/ existente (use a skill brain-setup).',
     'Sem --client, instala a base. Use --client codex|claude|kiro para configurar um cliente.',
+    'Na instalação, escolha se quer preparar brain/.obsidian/. Sem terminal interativo, passe --obsidian sim|nao.',
     'Use --verificar-integracao codex|claude|kiro para conferir um destino sem escrever.',
     '--atualizar prevê as mudanças. Some --aplicar para executar.',
     'Uma instalação legada requer --base-ref REF e, se necessário, --base-source REPOSITORIO.',
@@ -50,10 +52,55 @@ function parseArgs(argv) {
       throw new Error('--' + option.replaceAll('_', '-') + ' aceita ' + CLIENTS.join(', '))
     }
   }
+  if (options.obsidian !== undefined && !['sim', 'nao'].includes(options.obsidian)) {
+    throw new Error('--obsidian aceita sim ou nao')
+  }
+  if (options.obsidian !== undefined && (options.atualizar || options.verificar_integracao)) {
+    throw new Error('A opção --obsidian pertence ao setup.')
+  }
   if ((options.aplicar || options.base_ref || options.base_source) && !options.atualizar ||
       options.base_source && !options.base_ref ||
       options.atualizar && options.verificar_integracao || options.client && (options.atualizar || options.verificar_integracao)) throw new Error('Opções incompatíveis.')
   return options
+}
+
+async function chooseObsidian(option) {
+  if (option !== undefined) return option === 'sim'
+  if (!process.stdin.isTTY) throw new Error('Escolha se quer usar Obsidian e passe --obsidian sim ou --obsidian nao.')
+  const input = createInterface({ input: process.stdin, output: process.stderr })
+  try {
+    const prompt = 'Quer usar o Brain no Obsidian? [s/N] '
+    process.stderr.write(prompt)
+    for await (const line of input) {
+      const choice = line.trim().toLowerCase()
+      if (['s', 'sim'].includes(choice)) return true
+      if (['', 'n', 'nao', 'não'].includes(choice)) return false
+      process.stderr.write(prompt)
+    }
+  } finally {
+    input.close()
+  }
+  throw new Error('Instalação cancelada antes da escolha do Obsidian.')
+}
+
+function obsidianPreferences(read) {
+  const files = new Map()
+  for (const file of OBSIDIAN_FILES) {
+    const content = read(OBSIDIAN + file)
+    if (!content) throw new Error('Modelos do Obsidian ausentes. Atualize o Brain para uma revisão com suporte ao Obsidian.')
+    files.set('brain/.obsidian/' + file, content)
+  }
+  return files
+}
+
+function configureObsidian(root, files) {
+  const preserved = new Set()
+  for (const [file, content] of files) writeAdapterIfMissing(root, file, content, preserved)
+  for (const file of preserved) console.log('Preferência do Obsidian preservada: ' + file)
+  if (preserved.has(path.join(root, 'brain/.obsidian'))) {
+    throw new Error('Confira o caminho local brain/.obsidian antes de abrir o vault.')
+  }
+  console.log('Obsidian: abra a pasta brain/ como vault.')
 }
 
 function writeNew(file, content) {
@@ -280,7 +327,7 @@ function report(preserved, toMerge) {
   process.stdout.write('Execute: ./brain/brain.sh verificar e ./brain/brain.sh harness\n')
 }
 
-function install(root, vault, name, { files, version }, record) {
+function install(root, vault, name, { files, version }, record, preferences) {
   fs.mkdirSync(vault)
   try {
     for (const [file, content] of files) {
@@ -291,6 +338,7 @@ function install(root, vault, name, { files, version }, record) {
       '--name=' + name, '--versao-nucleo=' + version], { cwd: root, stdio: 'inherit' })
     if (prepare.error) throw prepare.error
     if (prepare.status !== 0) throw new Error('Falha ao criar a camada Projeto.')
+    if (preferences) configureObsidian(root, preferences)
   } catch (error) {
     fs.rmSync(vault, { recursive: true, force: true })
     throw error
@@ -408,7 +456,7 @@ function update(root, next, base, expected, json, apply) {
   console.log((changes.length || links.length) ? 'Brain atualizado. Revise o diff e execute ./brain/brain.sh finalizar.' : 'Nenhuma atualização pendente.')
 }
 
-function main() {
+async function main() {
   let options
   try {
     options = parseArgs(process.argv.slice(2))
@@ -430,8 +478,18 @@ function main() {
   }
   const vault = path.join(root, 'brain')
   const existing = fs.lstatSync(vault, { throwIfNoEntry: false })
-  if (!options.atualizar && !options.verificar_integracao && !options.client && existing) {
+  if (!options.atualizar && !options.verificar_integracao && !options.client && options.obsidian === undefined && existing) {
     throw new Error('Já existe brain/. Use brain-setup para diagnóstico e brain-update para atualizar.')
+  }
+  if (existing && !existing.isDirectory()) throw new Error('A pasta brain/ deve ser um diretório regular.')
+  const firstInstall = !existing && !options.atualizar && !options.verificar_integracao
+  const useObsidian = firstInstall ? await chooseObsidian(options.obsidian) : options.obsidian === 'sim'
+  const existingPreferences = existing && useObsidian ? obsidianPreferences(file => localFile(root, file)) : undefined
+  if (existing && !options.client && options.obsidian !== undefined) {
+    if (options.source || options.ref) throw new Error('Para preparar o Obsidian, use os modelos da base local. Atualize a base separadamente.')
+    if (existingPreferences) configureObsidian(root, existingPreferences)
+    else console.log('Obsidian: as preferências existentes foram preservadas.')
+    return
   }
   const current = readReceipt(root)
   const origin = source(options.source || current?.origem || DEFAULT_SOURCE)
@@ -470,18 +528,20 @@ function main() {
       update(root, next, base, nextReceipt, json, options.aplicar)
     } else if (adding) {
       configure(root, name, selected(upstream, [options.client]).files)
+      if (existingPreferences) configureObsidian(root, existingPreferences)
       if (JSON.stringify(nextReceipt) !== JSON.stringify(current)) replaceFile(root, LOCK, json, 0o644)
-    } else install(root, vault, name, next, json)
+    } else {
+      const preferences = useObsidian ? obsidianPreferences(file => next.files.get(file)) : undefined
+      install(root, vault, name, next, json, preferences)
+    }
   } finally {
     if (apply) fs.rmdirSync(lockDir)
   }
 }
 
 if (require.main === module) {
-  try {
-    main()
-  } catch (error) {
+  main().catch(error => {
     process.stderr.write((error && error.message ? error.message : String(error)) + '\n')
     process.exitCode = 1
-  }
+  })
 }

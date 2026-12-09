@@ -61,7 +61,7 @@ after(() => {
 })
 
 function installArgs(script, target) {
-  return [script, '--project-root', target, '--source', fixtureSource()]
+  return [script, '--project-root', target, '--source', fixtureSource(), '--obsidian', 'nao']
 }
 
 test('instalação preserva instruções e executa os hooks do Claude e do Codex', { skip: skipInstall }, t => {
@@ -242,7 +242,7 @@ test('migração move skills oficiais e preserva as skills da equipe', { skip: s
   for (const client of ['claude', 'codex']) {
     gitFixture(oldOrigin, 'mv', 'brain/integracoes/' + client, '.' + client)
   }
-  gitFixture(oldOrigin, 'rm', '-r', 'brain/integracoes/kiro')
+  gitFixture(oldOrigin, 'rm', '-r', 'brain/integracoes/kiro', 'brain/integracoes/obsidian')
   gitFixture(oldOrigin, 'commit', '-qm', 'Layout anterior')
   gitFixture(temporary, 'init', '--quiet', target)
   passed(run(target, process.execPath, [...installArgs(installer, target), '--client', 'codex']))
@@ -270,7 +270,7 @@ test('migração move skills oficiais e preserva as skills da equipe', { skip: s
   fs.appendFileSync(prd, '\nIntenção local.\n')
   const before = fs.readFileSync(prd)
 
-  const args = [...installArgs(installer, target), '--atualizar']
+  const args = [installer, '--project-root', target, '--source', fixtureSource(), '--atualizar']
   const preview = passed(run(target, process.execPath, args))
   assert.match(preview, /Apontar atalho: .claude\/skills\/brain-init/)
   assert.equal(fs.readlinkSync(official), '../../.agents/skills/brain-init')
@@ -291,7 +291,7 @@ test('setup base não cria integrações e Kiro é acrescentado por escolha', { 
   t.after(() => fs.rmSync(target, { recursive: true, force: true }))
   gitFixture(target, 'init', '--quiet')
   const args = [installer, '--project-root', target]
-  passed(run(target, process.execPath, [...args, '--source', fixtureSource()]))
+  passed(run(target, process.execPath, [...args, '--source', fixtureSource(), '--obsidian', 'nao']))
   for (const name of ['.codex', '.claude', '.kiro', 'CLAUDE.md']) {
     assert.equal(fs.existsSync(path.join(target, name)), false, name)
   }
@@ -311,6 +311,43 @@ test('setup base não cria integrações e Kiro é acrescentado por escolha', { 
   assert.match(passed(run(target, process.execPath, [...args, '--atualizar'])), /Nenhuma atualização pendente/)
   assert.equal(fs.existsSync(path.join(target, '.codex')), false)
   assert.equal(fs.existsSync(path.join(target, '.claude')), false)
+})
+
+test('Obsidian depende da escolha e preserva preferências existentes', { skip: skipInstall }, t => {
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-obsidian-'))
+  t.after(() => fs.rmSync(temporary, { recursive: true, force: true }))
+  const read = (root, file) => fs.readFileSync(path.join(root, file), 'utf8')
+  const base = path.join(temporary, 'markdown')
+  const vault = path.join(temporary, 'obsidian')
+  for (const target of [base, vault]) gitFixture(temporary, 'init', '--quiet', target)
+  const args = target => [installer, '--project-root', target, '--source', fixtureSource(), '--name', 'Projeto portátil']
+  const missingChoice = run(base, process.execPath, args(base))
+  assert.equal(missingChoice.status, 1)
+  assert.match(missingChoice.stderr, /--obsidian sim ou --obsidian nao/)
+  assert.equal(fs.existsSync(path.join(base, 'brain')), false)
+  passed(run(base, process.execPath, [...args(base), '--obsidian', 'nao']))
+  passed(run(vault, process.execPath, [...args(vault), '--obsidian', 'sim']))
+  assert.equal(fs.existsSync(path.join(base, 'brain/.obsidian')), false)
+  const app = 'brain/.obsidian/app.json'
+  const models = 'brain/.obsidian/templates.json'
+  const config = JSON.parse(read(vault, app))
+  assert.equal(config.useMarkdownLinks, true)
+  assert.equal(config.newLinkFormat, 'relative')
+  assert.equal(JSON.parse(read(vault, models)).folder, 'Nucleo/_Templates')
+  const note = 'brain/Projeto/Produto/PRD.md'
+  assert.equal(read(base, note), read(vault, note))
+  assert.equal(read(base, 'brain/INDICE.md'), read(vault, 'brain/INDICE.md'))
+
+  const custom = '{"useMarkdownLinks":false}\n'
+  fs.writeFileSync(path.join(vault, app), custom)
+  const commands = target => [installer, '--project-root', target]
+  passed(run(vault, process.execPath, [...commands(vault), '--obsidian', 'sim']))
+  passed(run(vault, process.execPath, [...commands(vault), '--atualizar', '--aplicar']))
+  assert.equal(read(vault, app), custom)
+  passed(run(base, process.execPath, [...commands(base), '--atualizar', '--aplicar']))
+  assert.equal(fs.existsSync(path.join(base, 'brain/.obsidian')), false)
+  passed(run(base, process.execPath, [...commands(base), '--obsidian', 'sim']))
+  assert.equal(read(base, models), read(vault, models))
 })
 
 test('preparar recompõe arquivos básicos e mantém o conhecimento do projeto', { skip: skipInstall }, t => {

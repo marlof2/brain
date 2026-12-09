@@ -12,7 +12,7 @@ Abra o repositório de destino com seu agente de IA e envie este pedido:
 > Instale o Brain neste repositório a partir de
 > https://github.com/marlof2/brain e configure para o Kiro. Leia este README,
 > siga a skill brain-setup e preserve as configurações e skills do projeto.
-> Ao final, confira a integração do cliente que estou usando.
+> Na instalação, pergunte se quero usar Obsidian e confira a integração escolhida.
 
 Você precisa de um repositório Git já inicializado, Git, shell POSIX e
 Node.js 20 ou superior. Para instalar manualmente, execute da raiz do projeto:
@@ -20,7 +20,8 @@ Node.js 20 ou superior. Para instalar manualmente, execute da raiz do projeto:
 ```sh
 brain_source=$(mktemp -d)
 git clone https://github.com/marlof2/brain.git "$brain_source" &&
-  node "$brain_source/brain/skills/brain-setup/scripts/instalar.cjs"     --project-root "$PWD" --client kiro
+  node "$brain_source/brain/skills/brain-setup/scripts/instalar.cjs" \
+    --project-root "$PWD" --client kiro
 ```
 
 O instalador usa a origem oficial por padrão. Para uma versão escolhida pela
@@ -46,6 +47,23 @@ O Claude Code pode usar os atalhos em `.claude/skills/` ou ler a skill direto
 do Brain. Para preencher as notas de Produto, Domínio, Especificações e outras
 áreas, use [brain-init](brain/skills/brain-init/SKILL.md). Em projetos grandes,
 comece pelos módulos mais críticos.
+
+## Obsidian opcional
+
+O setup pergunta se você quer usar o Brain no Obsidian. Em uma instalação
+feita por agente, diga se prefere usar o aplicativo ou trabalhar com Markdown.
+O agente passa `--obsidian sim` ou `--obsidian nao` quando executa o instalador
+sem um terminal interativo.
+
+- Com a opção positiva, abra `brain/` como vault. O instalador cria
+  `brain/.obsidian/` com preferências iniciais para links Markdown relativos
+  e para a pasta de modelos `Nucleo/_Templates`.
+- A outra opção mantém as mesmas notas em Markdown e não cria a configuração
+  do Obsidian.
+
+Para ativar depois, execute o instalador local com `--obsidian sim`. As
+preferências existentes são preservadas. Veja a
+[referência de instalação](brain/skills/brain-setup/references/instalacao.md#obsidian-opcional).
 
 ## Atualizar e migrar
 

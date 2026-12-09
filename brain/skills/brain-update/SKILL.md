@@ -38,7 +38,7 @@ Com a atualização autorizada, repita o comando com `--aplicar`. A atualizaçã
 propaga as integrações já selecionadas. Use `brain-setup --client NOME` para
 adicionar outro cliente. Se precisar
 fixar a revisão conferida, use o commit exibido em `--ref`. O comando preserva
-`brain/Projeto/`, as instruções e os manifests locais. Os modelos atualizados
+`brain/Projeto/`, as instruções, os manifests locais e as preferências em `brain/.obsidian/`. Os modelos atualizados
 ficam em `brain/integracoes/`. Quando o diagnóstico apontar diferenças em
 manifestos locais, examine os modelos e mescle os pontos faltantes. O script altera apenas
 a versão no manifesto do Brain. Registre a atualização junto com seus
