@@ -1,6 +1,6 @@
 # Outro cliente de IA
 
-O Brain distribui integração para Claude Code e Codex. Em outra ferramenta:
+O Brain distribui integração para Claude Code, Codex e Kiro. Em outra ferramenta:
 
 1. Prefira que ela leia `AGENTS.md`, que aponta para o Brain e para as skills.
    Sem descoberta de skills, oriente o agente a ler

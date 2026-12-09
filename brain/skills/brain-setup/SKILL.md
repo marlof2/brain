@@ -45,7 +45,8 @@ em `brain/skills/`, acessíveis pelo `AGENTS.md`. Em leitura, execute as etapas 
    Núcleo integralmente e cria a estrutura de Projeto no mesmo passo. Se o Brain
    já estiver presente, siga para a etapa 5. Para avançar a revisão da base em
    uma instalação existente, use `brain-update`.
-5. **Configure ou repare o cliente solicitado.** Em uma base instalada, execute
+5. **Configure ou repare o cliente solicitado.** Se nenhum cliente foi pedido,
+   siga para a verificação da base. Em uma base instalada, execute
    o instalador local com `--client NOME` para adicionar a integração. Repare
    somente o ausente ou divergente conforme a
    referência do cliente: entrada mínima, hooks, skills e, quando o cliente os
@@ -55,17 +56,18 @@ em `brain/skills/`, acessíveis pelo `AGENTS.md`. Em leitura, execute as etapas 
    antes de gerar métricas. Se a estrutura inicial de `Projeto/` estiver
    incompleta, use o [reparo estrutural do setup](references/instalacao.md#reparo-da-estrutura-existente).
 6. **Verifique, registrando a evidência de cada passo:**
-   1. conferência de `AGENTS.md`, manifesto e caminhos das skills com
-      `--verificar-integracao` para o [cliente atual](references/instalacao.md#instruções-skills-e-hooks).
-   2. execução direta de cada comando de hook com o payload mínimo da
-      referência, usando `TMPDIR` temporário: código 0 e JSON no formato do
-      cliente;
+   1. Quando houver cliente escolhido, confira `AGENTS.md`, manifesto e
+      caminhos das skills com `--verificar-integracao NOME`.
+   2. Para cada hook configurado, execute o comando com o payload da
+      referência e um `TMPDIR` temporário. Confira o código de saída e o
+      formato esperado pelo cliente.
    3. Rode `./brain/brain.sh verificar`, `./brain/brain.sh harness` e, após
       revisar os vínculos aplicáveis, `./brain/brain.sh finalizar`. Com a
       infraestrutura do Brain alterada e o `harness` falhando, o hook Stop
       devolve a falha ao agente até duas vezes por sessão e depois só avisa:
       trate a falha antes de concluir;
-   4. disparo real no cliente, conforme a referência. Execução direta não prova
+   4. Quando houver integração escolhida, confira o disparo real conforme a
+      referência. Execução direta não prova
       disparo automático; se o disparo depender de confiança, recarga ou nova
       sessão, informe a ação exata ao usuário.
 7. **Trate falhas.** Leia a saída, isole a causa (caminho, `PATH` do Node,
@@ -80,11 +82,12 @@ em `brain/skills/`, acessíveis pelo `AGENTS.md`. Em leitura, execute as etapas 
   falha tem causa e evidência relatadas. Falha do `verificar` causada pelo
   conteúdo de notas (link, nota isolada, metadado) é achado de conhecimento.
   Registre e encaminhe para `brain-audit`.
-- Manifesto válido e cada hook configurado executado diretamente com saída no
-  formato do cliente.
+- Quando um cliente for escolhido, seu manifesto é válido e cada hook
+  configurado passa na execução direta.
 - Em instalação nova, o mapa de `Projeto/` aponta para as seis áreas, o PRD
   está em `rascunho` e `Registros/vinculos.json` nasce vazio.
-- Disparo real comprovado, ou pendente com a ação exata do usuário.
+- Para a integração escolhida, disparo real comprovado ou pendente com a
+  ação exata do usuário.
 - Diff conferido: nenhuma configuração ou nota existente perdida.
 - Relato com cliente e versão, arquivos criados ou alterados, evidências e
   limitações reais.
