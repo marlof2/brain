@@ -7,10 +7,10 @@ a máquina, as skills e os modelos de integração. O instalador lê uma revisã
 Git da origem e grava o commit e os hashes dos arquivos distribuídos em
 `brain/.distribuicao.json`.
 
-Em um projeto sem a skill, obtenha a pasta `.agents/skills/brain-setup/` a
-partir de um checkout confiável da origem. Execute o instalador daquele
-checkout apontando para o projeto, ou copie apenas essa pasta para a descoberta
-da skill no destino.
+No primeiro uso, peça ao agente que instale pelo link do repositório oficial
+e siga o README. Ele deve clonar a origem em uma pasta temporária ou fora
+do projeto e executar o instalador que está em
+`brain/skills/brain-setup/scripts/instalar.cjs` no clone.
 
 ## Instalar
 
@@ -19,11 +19,11 @@ da skill no destino.
 2. Execute:
 
    ```sh
-   node .agents/skills/brain-setup/scripts/instalar.cjs --project-root "$(git rev-parse --show-toplevel)"
+   node /caminho/da/origem/brain/skills/brain-setup/scripts/instalar.cjs \
+     --project-root "$(git rev-parse --show-toplevel)"
    ```
 
-   O exemplo roda a partir do destino com a skill nesta pasta. Se estiver
-   usando a skill de outro checkout, passe o caminho para o script de lá.
+   Rode o exemplo na raiz Git do destino e use o caminho do clone da origem.
    `--name "Nome do Projeto"` é opcional. A origem padrão é
    `https://github.com/marlof2/brain.git` e a referência padrão é `HEAD`.
    Use `--source` para outra origem autorizada, inclusive um repositório Git
@@ -42,7 +42,7 @@ Depois de obter a revisão Git, o instalador cria:
 - Claude Code: `.claude/settings.json`, links em `.claude/skills/`, papéis em
   `.claude/agents/`, regra em `.claude/rules/` e workflows em `.claude/workflows/`;
 - Codex: `.codex/hooks.json` e papéis em `.codex/agents/`;
-- as skills `brain-*` em `.agents/skills/`.
+- as skills oficiais em `brain/skills/`.
 
 O próprio setup cria o MANIFESTO com `versao_nucleo` e a camada `Projeto/` limpa, com
 Produto, Domínio, Especificações, Design Técnico, Decisões e Registros. Inclui um
@@ -101,7 +101,7 @@ Use `./brain/brain.sh metricas` para gerar o painel local ou
 | Local | O que configurar |
 | --- | --- |
 | `AGENTS.md` na raiz Git | Instruções do repositório. Use a [seção Brain](entrada-agentes.md) como base. Em arquivo existente, mescle os pontos faltantes e preserve as regras do projeto e dos subdiretórios. |
-| `.agents/skills/` | Diretórios das skills e seus `SKILL.md`. É o local usado para descoberta pelo Codex. |
+| `brain/skills/` | Fonte das skills do Brain. Consulte o `SKILL.md` correspondente pelo `AGENTS.md`. |
 | `.codex/hooks.json` | Eventos `SessionStart`, `UserPromptSubmit` e `Stop` do Codex. Preserve outros hooks e mantenha uma entrada do Brain por evento. |
 | `CLAUDE.md` e `.claude/settings.json` | O primeiro importa `@AGENTS.md`. O segundo configura os hooks e permissões do Claude Code. Veja a [referência do Claude Code](clientes/claude-code.md). |
 
@@ -112,7 +112,7 @@ Depois de resolver as pendências, confira os arquivos instalados para o cliente
 em uso. Exemplo para Codex, na raiz do projeto:
 
 ```sh
-node .agents/skills/brain-setup/scripts/instalar.cjs --project-root "$PWD" --verificar-integracao codex
+node brain/skills/brain-setup/scripts/instalar.cjs --project-root "$PWD" --verificar-integracao codex
 ```
 
 Use `claude` para o Claude Code. O comando consulta a referência instalada na origem e verifica a estrutura sem

@@ -11,7 +11,7 @@ a origem, a referência acompanhada e o commit instalado.
 Na raiz do projeto, gere a prévia:
 
 ```sh
-node .agents/skills/brain-setup/scripts/instalar.cjs --project-root "$PWD" --atualizar
+node brain/skills/brain-setup/scripts/instalar.cjs --project-root "$PWD" --atualizar
 ```
 
 Para escolher outra referência ou mudar explicitamente a origem, use
@@ -20,7 +20,10 @@ de distribuição requer `--base-ref COMMIT` da versão que ela recebeu e
 `--base-source REPOSITORIO` quando aquele commit estiver em outra origem.
 Localize essa referência pelo histórico. Em instalações sem esta skill ou
 sem o instalador novo, execute o script a partir de um checkout da fonte
-oficial, apontando `--project-root` para o projeto existente.
+oficial, apontando `--project-root` para o projeto existente. Faça isso
+também ao migrar uma instalação cujas skills oficiais estejam em
+`.agents/skills/`. A prévia lista a mudança de caminho dessas skills e dos
+atalhos oficiais do Claude Code. Preserve as skills próprias do projeto.
 
 Revise os caminhos e a revisão exibidos. Se houver conflito, compare o
 arquivo local, a base anterior e a revisão desejada. Combine as alterações

@@ -4,7 +4,7 @@ O Brain distribui integração para Claude Code e Codex. Em outra ferramenta:
 
 1. Prefira que ela leia `AGENTS.md`, que aponta para o Brain e para as skills.
    Sem descoberta de skills, oriente o agente a ler
-   `.agents/skills/<nome>/SKILL.md` diretamente.
+   `brain/skills/<nome>/SKILL.md` diretamente.
 2. Se o repositório já integrar o cliente, consulte seu contrato local no
    índice. Sem integração confirmada, use o índice manualmente e rode
    `./brain/brain.sh finalizar` antes de concluir mudanças autorizadas.

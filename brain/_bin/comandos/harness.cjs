@@ -31,7 +31,7 @@ for (const file of ['brain/Projeto/avaliar-recuperacao.test.cjs', 'brain/Projeto
   if (fs.existsSync(projectContract)) contracts.push(projectContract)
 }
 for (const script of ['instalar.cjs', 'origem.cjs']) {
-  const file = '.agents/skills/brain-setup/scripts/' + script
+  const file = 'brain/skills/brain-setup/scripts/' + script
   if (fs.existsSync(path.join(ROOT, file))) syntaxChecks.push(['sintaxe ' + script, process.execPath, ['--check', file]])
 }
 

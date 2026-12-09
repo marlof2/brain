@@ -2,7 +2,7 @@
 
 Este catálogo e a confirmação específica para Astra aplicam-se somente com `./brain/brain.sh roteamento` ligado. No modo manual, a pessoa escolhe o modelo sem essa confirmação do Brain; outras permissões continuam vigentes.
 
-Verificado em 2026-12-05. Matriz inicial proposta pelo usuário, não benchmark nem garantia de qualidade. Confirme disponibilidade efetiva no cliente e conta; preços e seleção podem mudar. A [política genérica](../../../../../brain/Nucleo/08%20-%20Trabalho%20com%20IA/Model%20Routing.md) rege a decisão, inclusive risco, custo total e fallback.
+Verificado em 2026-12-05. Matriz inicial proposta pelo usuário, não benchmark nem garantia de qualidade. Confirme disponibilidade efetiva no cliente e conta; preços e seleção podem mudar. A [política genérica](../../../../Nucleo/08%20-%20Trabalho%20com%20IA/Model%20Routing.md) rege a decisão, inclusive risco, custo total e fallback.
 
 | Atividade | Recomendação inicial | Esforço |
 | --- | --- | --- |

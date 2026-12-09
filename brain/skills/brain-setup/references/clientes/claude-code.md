@@ -13,7 +13,7 @@ Versão de referência: 2.1.337 (06/12/2026). Documentação:
 | --- | --- | --- |
 | Entrada | `CLAUDE.md` | Contém `@AGENTS.md`. Preserve outros imports. |
 | Hooks e permissões | `.claude/settings.json` | Chave `hooks` com `SessionStart`, `UserPromptSubmit` e `Stop`, mais `PreToolUse` (`Agent|Task|SendMessage`) e `PostToolUse` (`Agent|Task`) com `hook <Evento> claude subagente` para a aprovação de modelo de subagente. Preferências pessoais ficam em `.claude/settings.local.json`. |
-| Skills | `.claude/skills/<nome>` | Um link simbólico para `../../.agents/skills/<nome>` por skill `brain-*` existente em `.agents/skills/`. No Windows sem links, copie a pasta e registre a cópia. |
+| Skills | `.claude/skills/<nome>` | Atalho para `../../brain/skills/<nome>`. Se o sistema não permitir links, consulte `brain/skills/<nome>/SKILL.md` diretamente. |
 | Regra de fluxo | `.claude/rules/brain-fluxo.md` | Carregada em toda sessão. |
 | Papéis | `.claude/agents/brain-leitor.md`, `brain-revisor.md` | Subagentes em leitura, restritos por hook `PreToolUse` no frontmatter: o leitor em `Read` (`hook PreToolUse claude`) e o revisor em `Bash` (`hook PreToolUse claude revisor`). |
 | Workflows | `.claude/workflows/brain-*.js` | Só iniciam com pedido explícito do usuário. |

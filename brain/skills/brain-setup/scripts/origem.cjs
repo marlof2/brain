@@ -8,6 +8,8 @@ const path = require('node:path')
 
 const LOCK = 'brain/.distribuicao.json'
 const MANIFESTS = ['.claude/settings.json', '.codex/hooks.json']
+const SKILLS = 'brain/skills/'
+const LEGACY_SKILLS = '.agents/skills/'
 const OLD_FILES = new Set(['.agents/skills/brain-setup/assets/brain-base.json.gz',
   '.agents/skills/brain-setup/scripts/empacotar.cjs'])
 const VERSION = /^(versao_nucleo:[ \t]*)"?([0-9]+\.[0-9]+\.[0-9]+)"?[ \t]*$/m
@@ -16,8 +18,9 @@ function managed(file, legacy = false) {
   if (file.split('/').some(part => !part || part === '.' || part === '..' || part.toLowerCase() === '.git') ||
       /[\\:\p{Cc}]/u.test(file)) return false
   if (OLD_FILES.has(file)) return legacy
+  if (/^\.agents\/skills\/brain-[\w-]+\//.test(file)) return legacy
   return file === 'brain/brain.sh' || /^brain\/Nucleo\//.test(file) ||
-    /^brain\/_bin\/.*\.cjs$/.test(file) || /^\.agents\/skills\/brain-[\w-]+\//.test(file) ||
+    /^brain\/_bin\/.*\.cjs$/.test(file) || /^brain\/skills\/brain-[\w-]+\//.test(file) ||
     /^\.claude\/(agents|rules|workflows)\/brain-[\w-]+\.(md|js)$/.test(file) ||
     /^\.codex\/agents\/(executor|leitor|revisor)\.toml$/.test(file)
 }
@@ -56,17 +59,22 @@ function snapshot(repository, ref, { legacy = false } = {}) {
     const manifest = runGit(temporary, ['show', commit + ':brain/MANIFESTO.md']).toString()
     const version = manifest.match(VERSION)?.[2]
     if (!version) throw new Error('A origem não informa versao_nucleo em brain/MANIFESTO.md.')
+    const tree = runGit(temporary, ['ls-tree', '-rz', commit]).toString().split('\0').filter(Boolean)
+    const setup = 'brain-setup/SKILL.md'
+    const oldLayout = legacy && !tree.some(entry => entry.endsWith('\t' + SKILLS + setup))
+    const skillRoot = oldLayout ? LEGACY_SKILLS : SKILLS
     const paths = []
-    for (const entry of runGit(temporary, ['ls-tree', '-rz', commit]).toString().split('\0').filter(Boolean)) {
+    for (const entry of tree) {
       const tab = entry.indexOf('\t')
       const file = entry.slice(tab + 1)
-      if (!managed(file, legacy) && !MANIFESTS.includes(file)) continue
+      if (!managed(file, oldLayout) && !MANIFESTS.includes(file)) continue
       if (!/^100(?:644|755) blob /.test(entry)) throw new Error('Esperado arquivo regular na origem: ' + file)
       paths.push(file)
     }
     for (const file of [...MANIFESTS, 'brain/brain.sh', 'brain/_bin/comandos/manter.cjs',
-      '.agents/skills/brain-setup/SKILL.md', '.agents/skills/brain-setup/references/entrada-agentes.md',
-      ...(legacy ? [] : ['.agents/skills/brain-update/SKILL.md'])]) {
+      skillRoot + setup, skillRoot + 'brain-setup/references/entrada-agentes.md',
+      ...(legacy ? [] : [SKILLS + 'brain-setup/scripts/instalar.cjs', SKILLS + 'brain-setup/scripts/origem.cjs',
+        SKILLS + 'brain-update/SKILL.md'])]) {
       if (!paths.includes(file)) throw new Error('Origem incompleta: falta ' + file)
     }
     if (!paths.some(file => file.startsWith('brain/Nucleo/'))) throw new Error('Núcleo ausente na origem.')
@@ -116,4 +124,4 @@ function readReceipt(root) {
   return record
 }
 
-module.exports = { LOCK, MANIFESTS, VERSION, managed, source, snapshot, hash, receipt, localFile, readReceipt }
+module.exports = { LOCK, MANIFESTS, SKILLS, LEGACY_SKILLS, VERSION, managed, source, snapshot, hash, receipt, localFile, readReceipt }

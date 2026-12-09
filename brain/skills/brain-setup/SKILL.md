@@ -15,7 +15,9 @@ conhecimento do projeto sob demanda.
 repositório Git, com Git, shell POSIX e Node 20+ no host. A skill busca
 os arquivos da revisão selecionada em [marlof2/brain](https://github.com/marlof2/brain),
 ou na origem oficial indicada pela equipe. O destino é a raiz Git do projeto
-em atendimento. Em leitura, execute as etapas 1 a 3 e relate o diagnóstico.
+em atendimento. Na primeira instalação, siga o README da origem Git para
+executar o instalador de um clone separado. As skills oficiais ficam instaladas
+em `brain/skills/`, acessíveis pelo `AGENTS.md`. Em leitura, execute as etapas 1 a 3 e relate o diagnóstico.
 
 ## Procedimento
 
@@ -51,7 +53,7 @@ em atendimento. Em leitura, execute as etapas 1 a 3 e relate o diagnóstico.
    antes de gerar métricas. Se a estrutura inicial de `Projeto/` estiver
    incompleta, use o [reparo estrutural do setup](references/instalacao.md#reparo-da-estrutura-existente).
 6. **Verifique, registrando a evidência de cada passo:**
-   1. conferência de `AGENTS.md`, manifesto e descoberta por arquivos com
+   1. conferência de `AGENTS.md`, manifesto e caminhos das skills com
       `--verificar-integracao` para o [cliente atual](references/instalacao.md#instruções-skills-e-hooks).
    2. execução direta de cada comando de hook com o payload mínimo da
       referência, usando `TMPDIR` temporário: código 0 e JSON no formato do

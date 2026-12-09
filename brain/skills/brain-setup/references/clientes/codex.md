@@ -11,7 +11,7 @@ Versão de referência: Codex CLI 0.167.0 (29/11/2026). O contrato de `UserPromp
 | --- | --- | --- |
 | Entrada | `AGENTS.md` na raiz Git | Use a [seção Brain](../entrada-agentes.md) nas instruções do projeto e preserve as orientações locais. |
 | Hooks | `.codex/hooks.json` | Chave `hooks` com `SessionStart`, `UserPromptSubmit` e `Stop`. |
-| Skills | `.agents/skills/<nome>/SKILL.md` | Descoberta nativa. |
+| Skills | `brain/skills/<nome>/SKILL.md` | Leitura direta conforme o `AGENTS.md`. |
 | Papéis | `.codex/agents/*.toml` | `leitor`, `executor` e `revisor`, copiados pelo instalador. Leitor e revisor desativam apps e pedidos de elevação. |
 
 Comando de cada hook, com `timeout`, `statusMessage` e, nos eventos de contexto,

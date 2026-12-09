@@ -17,7 +17,7 @@ const vm = require('node:vm')
 const { after, test } = require('node:test')
 
 const root = path.resolve(__dirname, '../../..')
-const installer = path.join(root, '.agents/skills/brain-setup/scripts/instalar.cjs')
+const installer = path.join(root, 'brain/skills/brain-setup/scripts/instalar.cjs')
 const workflow = path.join(root, '.claude/workflows/brain-auditoria.js')
 // O harness executado dentro de um destino instalado não reinstala: evita recursão.
 const skipInstall = !fs.existsSync(installer) || process.env.BRAIN_HARNESS_ANINHADO === '1'
@@ -73,6 +73,9 @@ test('instalação preserva instruções e executa os hooks do Claude e do Codex
   const standalone = path.join(isolated, 'brain-setup')
   fs.cpSync(setup, standalone, { recursive: true })
   passed(run(target, 'git', ['init', '--quiet']))
+  const personal = path.join(target, '.agents/skills/gestab-relatorios/SKILL.md')
+  fs.mkdirSync(path.dirname(personal), { recursive: true })
+  fs.writeFileSync(personal, 'Skill criada pela equipe.\n')
   const entry = '# Instruções do repositório de exemplo\n\nEste projeto usa brain-setup.\n'
   fs.writeFileSync(path.join(target, 'AGENTS.md'), entry)
   const claudeEntry = '@AGENTS.md\n@~/.claude/instrucoes-locais.md\n'
@@ -90,11 +93,13 @@ test('instalação preserva instruções e executa os hooks do Claude e do Codex
   assert.match(output, /Mesclar pela referência do cliente: AGENTS\.md — incluir brain\/INDICE\.md/)
   assert.match(output, /Mesclar pela referência do cliente: \.codex\/hooks\.json — UserPromptSubmit ausente ou divergente, Stop ausente ou divergente/)
   assert.equal(fs.readFileSync(path.join(target, 'AGENTS.md'), 'utf8'), entry)
+  assert.equal(fs.readFileSync(personal, 'utf8'), 'Skill criada pela equipe.\n')
+  assert.deepEqual(fs.readdirSync(path.join(target, '.agents/skills')), ['gestab-relatorios'])
   assert.equal(fs.readFileSync(path.join(target, 'CLAUDE.md'), 'utf8'), claudeEntry)
   assert.equal(fs.readFileSync(path.join(target, '.gitignore'), 'utf8'), projectIgnore)
   assert.equal(fs.readFileSync(codexFile, 'utf8'), codexExisting)
   const diagnose = client => run(target, process.execPath,
-    [path.join(target, '.agents/skills/brain-setup/scripts/instalar.cjs'), '--project-root', target, '--verificar-integracao', client])
+    [path.join(target, 'brain/skills/brain-setup/scripts/instalar.cjs'), '--project-root', target, '--verificar-integracao', client])
   const incomplete = diagnose('codex')
   assert.equal(incomplete.status, 2)
   assert.match(incomplete.stdout, /AGENTS\.md — incluir brain\/INDICE\.md/)
@@ -119,7 +124,7 @@ test('instalação preserva instruções e executa os hooks do Claude e do Codex
   }
   assert.match(fs.readFileSync(path.join(target, 'brain/MANIFESTO.md'), 'utf8'), /^versao_nucleo: [0-9]+\.[0-9]+\.[0-9]+$/m)
   assert.ok(fs.existsSync(path.join(target, 'brain/INDICE.md')))
-  assert.equal(fs.existsSync(path.join(target, '.agents/skills/brain-setup/assets/brain-base.json.gz')), false)
+  assert.equal(fs.existsSync(path.join(target, 'brain/skills/brain-setup/assets/brain-base.json.gz')), false)
   assert.equal(JSON.parse(fs.readFileSync(path.join(target, 'brain/.distribuicao.json'), 'utf8')).commit,
     gitFixture(fixtureSource(), 'rev-parse', 'HEAD').trim())
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(target, 'brain/Projeto/Registros/vinculos.json'), 'utf8')),
@@ -127,16 +132,16 @@ test('instalação preserva instruções e executa os hooks do Claude e do Codex
   assert.ok(fs.existsSync(path.join(target, 'brain/Projeto/Registros/Pendencias-produto.md')))
   passed(run(target, 'git', ['diff', '--no-index', '--exit-code', '--', path.join(root, 'brain/Nucleo'), path.join(target, 'brain/Nucleo')]))
   for (const client of ['.devin', '.agents/hooks.json', '.cursor']) assert.equal(fs.existsSync(path.join(target, client)), false)
-  assert.equal(fs.existsSync(path.join(target, '.agents/skills/brain-prepare/SKILL.md')), false)
+  assert.equal(fs.existsSync(path.join(target, 'brain/skills/brain-prepare/SKILL.md')), false)
   for (const skill of ['brain-audit', 'brain-especificar', 'brain-fluxo', 'brain-init', 'brain-registrar', 'brain-setup', 'brain-update']) {
     assert.equal(fs.realpathSync(path.join(target, '.claude/skills', skill)),
-      fs.realpathSync(path.join(target, '.agents/skills', skill)))
+      fs.realpathSync(path.join(target, 'brain/skills', skill)))
   }
-  for (const file of ['.agents/skills/brain-fluxo/SKILL.md', '.agents/skills/brain-setup/references/clientes/codex-modelos.md', '.agents/skills/brain-setup/references/clientes/claude-code-modelos.md', 'brain/Nucleo/08 - Trabalho com IA/Model Routing.md']) {
+  for (const file of ['brain/skills/brain-fluxo/SKILL.md', 'brain/skills/brain-setup/references/clientes/codex-modelos.md', 'brain/skills/brain-setup/references/clientes/claude-code-modelos.md', 'brain/Nucleo/08 - Trabalho com IA/Model Routing.md']) {
     assert.equal(fs.readFileSync(path.join(target, file), 'utf8'), fs.readFileSync(path.join(root, file), 'utf8'), file)
   }
-  for (const file of ['.agents/skills/brain-setup/scripts/instalar.cjs', '.agents/skills/brain-setup/references/entrada-agentes.md',
-    '.agents/skills/brain-setup/references/clientes/claude-code.md',
+  for (const file of ['brain/skills/brain-setup/scripts/instalar.cjs', 'brain/skills/brain-setup/references/entrada-agentes.md',
+    'brain/skills/brain-setup/references/clientes/claude-code.md',
     '.claude/agents/brain-leitor.md', '.claude/agents/brain-revisor.md', '.claude/rules/brain-fluxo.md',
     '.claude/workflows/brain-auditoria.js', '.codex/agents/revisor.toml'].filter(file => fs.existsSync(path.join(root, file)))) {
     assert.equal(fs.readFileSync(path.join(target, file), 'utf8'), fs.readFileSync(path.join(root, file), 'utf8'), file)
@@ -175,12 +180,12 @@ test('atualização consulta outra revisão, detecta conflitos e preserva conhec
   const versionFile = path.join(next, 'brain/MANIFESTO.md')
   const sourceManifest = fs.readFileSync(versionFile, 'utf8')
   fs.writeFileSync(versionFile, sourceManifest.replace(/^versao_nucleo: .*$/m, 'versao_nucleo: 99.1.0'))
-  const skill = '.agents/skills/brain-init/SKILL.md'
+  const skill = 'brain/skills/brain-init/SKILL.md'
   const prd = 'brain/Projeto/Produto/PRD.md'
   const links = 'brain/Projeto/Registros/vinculos.json'
   const hooks = '.codex/hooks.json'
   const record = 'brain/.distribuicao.json'
-  const updateLog = '.agents/skills/brain-update/references/mudanca.md'
+  const updateLog = 'brain/skills/brain-update/references/mudanca.md'
   fs.appendFileSync(path.join(next, skill), '\nAjuste da origem.\n')
   fs.mkdirSync(path.dirname(path.join(next, updateLog)), { recursive: true })
   fs.writeFileSync(path.join(next, updateLog), 'Adição da origem.\n')
@@ -190,6 +195,7 @@ test('atualização consulta outra revisão, detecta conflitos e preserva conhec
   passed(run(target, process.execPath, installArgs(installer, target)))
   const read = file => fs.readFileSync(path.join(target, file), 'utf8')
   const baseSkill = read(skill)
+  assert.equal(fs.existsSync(path.join(target, '.agents')), false)
   fs.appendFileSync(path.join(target, prd), '\nIntenção validada localmente.\n')
   const config = JSON.parse(read(hooks))
   config.custom = true
@@ -215,6 +221,49 @@ test('atualização consulta outra revisão, detecta conflitos e preserva conhec
   assert.equal(JSON.parse(read(record)).commit, gitFixture(next, 'rev-parse', 'HEAD').trim())
   assert.match(passed(run(target, process.execPath, [installer, '--project-root', target, '--atualizar'])),
     /Nenhuma atualização pendente/)
+})
+
+test('migração move skills oficiais e preserva as skills da equipe', { skip: skipInstall }, t => {
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-skills-legadas-'))
+  t.after(() => fs.rmSync(temporary, { recursive: true, force: true }))
+  const oldOrigin = path.join(temporary, 'origem-anterior')
+  const target = path.join(temporary, 'destino')
+  gitFixture(temporary, 'clone', '--quiet', fixtureSource(), oldOrigin)
+  fs.mkdirSync(path.join(oldOrigin, '.agents'))
+  gitFixture(oldOrigin, 'mv', 'brain/skills', '.agents/skills')
+  gitFixture(oldOrigin, 'commit', '-qm', 'Layout anterior')
+  gitFixture(temporary, 'init', '--quiet', target)
+  passed(run(target, process.execPath, installArgs(installer, target)))
+
+  fs.mkdirSync(path.join(target, '.agents'))
+  fs.renameSync(path.join(target, 'brain/skills'), path.join(target, '.agents/skills'))
+  const { LOCK, receipt, snapshot } = require(path.join(path.dirname(installer), 'origem.cjs'))
+  const record = receipt(oldOrigin, 'HEAD', snapshot(oldOrigin, 'HEAD', { legacy: true }))
+  fs.writeFileSync(path.join(target, LOCK), JSON.stringify(record))
+  const official = path.join(target, '.claude/skills/brain-init')
+  fs.unlinkSync(official)
+  fs.symlinkSync('../../.agents/skills/brain-init', official, 'dir')
+  const custom = path.join(target, '.agents/skills/gestab-relatorios')
+  fs.mkdirSync(custom)
+  fs.writeFileSync(path.join(custom, 'SKILL.md'), 'Skill do projeto.\n')
+  const localAlias = path.join(target, '.claude/skills/gestab-relatorios')
+  fs.symlinkSync('../../.agents/skills/gestab-relatorios', localAlias, 'dir')
+  const prd = path.join(target, 'brain/Projeto/Produto/PRD.md')
+  fs.appendFileSync(prd, '\nIntenção local.\n')
+  const before = fs.readFileSync(prd)
+
+  const args = [...installArgs(installer, target), '--atualizar']
+  const preview = passed(run(target, process.execPath, args))
+  assert.match(preview, /Apontar atalho: .claude\/skills\/brain-init/)
+  assert.equal(fs.readlinkSync(official), '../../.agents/skills/brain-init')
+  assert.equal(fs.existsSync(path.join(target, 'brain/skills')), false)
+
+  passed(run(target, process.execPath, [...args, '--aplicar']))
+  assert.equal(fs.existsSync(path.join(target, '.agents/skills/brain-init/SKILL.md')), false)
+  assert.equal(fs.readlinkSync(official), '../../brain/skills/brain-init')
+  assert.ok(fs.statSync(path.join(official, 'SKILL.md')).isFile())
+  assert.equal(fs.readFileSync(path.join(localAlias, 'SKILL.md'), 'utf8'), 'Skill do projeto.\n')
+  assert.deepEqual(fs.readFileSync(prd), before)
 })
 
 test('preparar recompõe arquivos básicos e mantém o conhecimento do projeto', { skip: skipInstall }, t => {

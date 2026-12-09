@@ -6,7 +6,7 @@ const childProcess = require('node:child_process')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
-const { LOCK, MANIFESTS, VERSION, source, snapshot, hash, receipt, localFile, readReceipt } = require('./origem.cjs')
+const { LOCK, MANIFESTS, SKILLS, LEGACY_SKILLS, VERSION, source, snapshot, hash, receipt, localFile, readReceipt } = require('./origem.cjs')
 
 const VALUE_OPTIONS = new Set(['project-root', 'name', 'verificar-integracao', 'source', 'ref', 'base-ref', 'base-source'])
 const DEFAULT_SOURCE = 'https://github.com/marlof2/brain.git'
@@ -99,11 +99,11 @@ function git(root, args) {
 }
 
 function agentEntry(name, files) {
-  const section = files.get('.agents/skills/brain-setup/references/entrada-agentes.md').toString('utf8')
+  const section = files.get(SKILLS + 'brain-setup/references/entrada-agentes.md').toString('utf8')
   return '# ' + name + ' — trabalho assistido por IA\n\n' + section
 }
 
-const RESOURCE_ANCHORS = ['brain/INDICE.md', 'brain-fluxo', 'brain-setup', 'brain-init', 'brain-audit', 'brain-update',
+const RESOURCE_ANCHORS = ['brain/INDICE.md', 'brain/skills/', 'brain-fluxo', 'brain-setup', 'brain-init', 'brain-audit', 'brain-update',
   'Workflows por Risco', 'brain.sh harness', 'brain.sh finalizar', 'brain.sh modelos-executados']
 
 function manifestIssues(content, reference) {
@@ -147,9 +147,9 @@ function entryIssues(root, file, reference) {
   return RESOURCE_ANCHORS.filter(anchor => !prose.includes(anchor)).map(anchor => 'incluir ' + anchor)
 }
 
-function findSkills(files) {
-  return [...files.keys()]
-    .map(file => file.match(/^\.agents\/skills\/(brain-[\w-]+)\/SKILL\.md$/)?.[1]).filter(Boolean)
+function findSkills(files, prefix) {
+  return [...files].filter(file => file.startsWith(prefix))
+    .map(file => file.slice(prefix.length).match(/^(brain-[\w-]+)\/SKILL\.md$/)?.[1]).filter(Boolean)
 }
 
 function verifyIntegration(root, client, files) {
@@ -157,13 +157,18 @@ function verifyIntegration(root, client, files) {
   const entries = client === 'codex' ? ['AGENTS.md', manifest] : ['AGENTS.md', 'CLAUDE.md', manifest]
   const issues = entries.flatMap(file => entryIssues(root, file, files.get(file))
     .map(issue => file + ' — ' + issue))
-  const discovery = client === 'codex' ? '.agents/skills/' : '.claude/skills/'
   const native = client === 'codex' ? /^\.codex\/agents\// : /^\.claude\/(?:agents|rules|workflows)\//
-  const required = ['brain/brain.sh', ...findSkills(files).map(skill => discovery + skill + '/SKILL.md'),
+  const required = ['brain/brain.sh', ...[...files.keys()].filter(file => file.startsWith(SKILLS)),
     ...[...files.keys()].filter(file => native.test(file))]
   for (const file of required) {
     const target = path.join(root, file)
     if (!fs.existsSync(target) || !fs.statSync(target).isFile()) issues.push(file + ' — ausente ou inacessível')
+  }
+  if (client === 'claude') {
+    for (const name of findSkills(files.keys(), SKILLS)) {
+      const alias = path.join(root, '.claude/skills', name, 'SKILL.md')
+      if (!fs.existsSync(alias)) console.log('Leitura direta no Claude Code: ' + SKILLS + name + '/SKILL.md')
+    }
   }
   if (issues.length) {
     for (const issue of issues) console.log('Pendência de integração: ' + issue)
@@ -171,21 +176,72 @@ function verifyIntegration(root, client, files) {
   } else console.log('Integração ' + client + ': entrada, manifesto e arquivos nativos conferidos.')
 }
 
-function linkClaudeSkills(root, skills, preserved) {
-  for (const name of skills) {
-    const claudeSkill = path.join(root, '.claude/skills', name)
-    const sharedSkill = path.join(root, '.agents/skills', name, 'SKILL.md')
-    if (!canCreateAdapter(root, claudeSkill, preserved) || !fs.existsSync(sharedSkill) ||
-      !fs.realpathSync(sharedSkill).startsWith(root + path.sep)) continue
-    fs.mkdirSync(path.dirname(claudeSkill), { recursive: true })
-    try {
-      fs.symlinkSync('../../.agents/skills/' + name, claudeSkill, 'dir')
-    } catch (error) {
-      if (error.code === 'EEXIST') preserved.add(claudeSkill)
-      else if (process.platform === 'win32' && ['EPERM', 'EACCES'].includes(error.code)) {
-        console.log('Claude Code: consulte o procedimento em .agents/skills/' + name + '/SKILL.md.')
-      } else throw error
+function claudeLinkPlan(root, files, baseFiles = []) {
+  const directory = path.join(root, '.claude/skills')
+  for (const parent of [path.dirname(directory), directory]) {
+    const stat = fs.lstatSync(parent, { throwIfNoEntry: false })
+    if (stat && !stat.isDirectory()) return []
+  }
+  const next = new Set(findSkills(files.keys(), SKILLS))
+  const old = new Set(findSkills(baseFiles, LEGACY_SKILLS))
+  const previous = new Set([...old, ...findSkills(baseFiles, SKILLS)])
+  const plan = []
+  for (const name of new Set([...next, ...previous])) {
+    const file = path.join(directory, name)
+    const stat = fs.lstatSync(file, { throwIfNoEntry: false })
+    if (stat && !stat.isSymbolicLink()) continue
+    const current = stat && fs.readlinkSync(file)
+    const official = '../../' + SKILLS + name
+    const target = next.has(name) ? official : undefined
+    if (current === target) continue
+    if (current && !(previous.has(name) && current === official) &&
+        !(old.has(name) && current === '../../' + LEGACY_SKILLS + name)) continue
+    plan.push({ file, current, target })
+  }
+  return plan
+}
+
+function setClaudeLink(file, from, to) {
+  if (!to) {
+    fs.unlinkSync(file)
+    return
+  }
+  const parent = path.dirname(file)
+  fs.mkdirSync(parent, { recursive: true })
+  if (!from) {
+    fs.symlinkSync(to, file, 'dir')
+    return
+  }
+  const temporary = fs.mkdtempSync(path.join(parent, '.brain-link-'))
+  try {
+    // O destino é relativo ao local final do link.
+    const link = path.join(temporary, 'link')
+    fs.symlinkSync(to, link, 'dir')
+    fs.renameSync(link, file)
+  } finally {
+    fs.rmSync(temporary, { recursive: true, force: true })
+  }
+}
+
+function applyClaudeLinks(plan) {
+  const applied = []
+  try {
+    for (const { file, current, target } of plan) {
+      const stat = fs.lstatSync(file, { throwIfNoEntry: false })
+      if (stat && (!stat.isSymbolicLink() || fs.readlinkSync(file) !== current) || !stat && current) {
+        throw new Error('Atalho mudou durante a atualização: ' + file)
+      }
+      try {
+        setClaudeLink(file, current, target)
+        applied.push({ file, current, target })
+      } catch (error) {
+        if (process.platform !== 'win32' || !['EPERM', 'EACCES'].includes(error.code)) throw error
+        console.log('Claude Code: leia ' + SKILLS + path.basename(file) + '/SKILL.md diretamente.')
+      }
     }
+  } catch (error) {
+    for (const { file, current, target } of applied.reverse()) setClaudeLink(file, target, current)
+    throw error
   }
 }
 
@@ -234,7 +290,7 @@ function install(root, vault, name, { files, version }, record) {
   for (const [file, content] of files) {
     if (file.startsWith('.') && !MANIFESTS.includes(file)) writeAdapterIfMissing(root, file, content, preserved)
   }
-  linkClaudeSkills(root, findSkills(files), preserved)
+  applyClaudeLinks(claudeLinkPlan(root, files))
   writeNew(path.join(root, LOCK), record)
   process.stdout.write('Brain instalado em: ' + vault + ' (Núcleo ' + version + ')\n')
   report(preserved, toMerge)
@@ -297,6 +353,10 @@ function update(root, next, base, expected, json, apply) {
   if (saved?.toString() !== json) changes.push({ file: LOCK, local: saved, content: json })
   if (conflicts.length) throw new Error('Alterações locais exigem mesclagem antes de atualizar:\n' + conflicts.join('\n'))
 
+  const links = claudeLinkPlan(root, next.files, Object.keys(base.arquivos))
+  for (const { file, target } of links) {
+    console.log((target ? 'Apontar atalho: ' : 'Remover atalho: ') + path.relative(root, file))
+  }
   for (const file of MANIFESTS) {
     const issues = entryIssues(root, file, next.files.get(file))
     if (issues.length) console.log('Revisar integração: ' + file + ' — ' + issues.join(', '))
@@ -305,7 +365,7 @@ function update(root, next, base, expected, json, apply) {
   if (entry.length) console.log('Revisar integração: AGENTS.md — ' + entry.join(', '))
   console.log('Origem: ' + expected.origem + ' (' + expected.ref + ', ' + expected.commit + ')')
   if (!apply) {
-    console.log(changes.length ? 'Prévia concluída. Use --aplicar para executar.' : 'Nenhuma atualização pendente.')
+    console.log((changes.length || links.length) ? 'Prévia concluída. Use --aplicar para executar.' : 'Nenhuma atualização pendente.')
     return
   }
 
@@ -319,12 +379,12 @@ function update(root, next, base, expected, json, apply) {
       replaceFile(root, file, content, change.mode)
       written.push(change)
     }
-    linkClaudeSkills(root, findSkills(next.files), new Set())
+    applyClaudeLinks(links)
   } catch (error) {
     for (const { file, local, mode } of written.reverse()) replaceFile(root, file, local, mode)
     throw error
   }
-  console.log(changes.length ? 'Brain atualizado. Revise o diff e execute ./brain/brain.sh finalizar.' : 'Nenhuma atualização pendente.')
+  console.log((changes.length || links.length) ? 'Brain atualizado. Revise o diff e execute ./brain/brain.sh finalizar.' : 'Nenhuma atualização pendente.')
 }
 
 function main() {

@@ -2,7 +2,7 @@
 
 Este catálogo e a confirmação específica de modelos restritos aplicam-se somente com `./brain/brain.sh roteamento` ligado. No modo manual, o hook do Brain deixa de pedir confirmação de modelo; permissões nativas e outros hooks continuam vigentes.
 
-Verificado em 2026-12-05 com Claude Code 2.1.337. Recomendação inicial derivada da matriz do Codex e da documentação oficial, não benchmark nem garantia de qualidade. Confirme disponibilidade no cliente, plano e provedor; `availableModels` pode restringir a escolha. A [política genérica](../../../../../brain/Nucleo/08%20-%20Trabalho%20com%20IA/Model%20Routing.md) rege a decisão, inclusive risco, custo total e fallback. Os nomes do Codex não existem aqui.
+Verificado em 2026-12-05 com Claude Code 2.1.337. Recomendação inicial derivada da matriz do Codex e da documentação oficial, não benchmark nem garantia de qualidade. Confirme disponibilidade no cliente, plano e provedor; `availableModels` pode restringir a escolha. A [política genérica](../../../../Nucleo/08%20-%20Trabalho%20com%20IA/Model%20Routing.md) rege a decisão, inclusive risco, custo total e fallback. Os nomes do Codex não existem aqui.
 
 Use os aliases, que acompanham a versão vigente do provedor. Na API Anthropic: `haiku` = Haiku 5.5, `sonnet` = Sonnet 5.5, `opus` = Opus 5.5 (padrão da maioria dos planos) e `fable` = Fable 5.2 (maior capacidade). Em Bedrock, Vertex ou Foundry o mapeamento difere; consulte `/model`.
 

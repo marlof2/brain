@@ -26,11 +26,9 @@ Os procedimentos são skills conduzidas pelo próprio agente de IA:
 | `brain-init` | Inicializar a camada de Projeto, em projeto novo ou existente. |
 | `brain-audit` | Revisar o conhecimento de um projeto em andamento contra o código. |
 
-Na primeira instalação a skill ainda não é descoberta no destino: peça ao agente
-do projeto que leia `.agents/skills/brain-setup/SKILL.md` no repositório de
-[origem do Brain](https://github.com/marlof2/brain) e siga o procedimento.
-Depois da instalação, a entrada do projeto (`AGENTS.md` ou equivalente)
-aponta para as skills.
+Para instalar pela primeira vez, peça ao agente que siga o README do
+[repositório oficial do Brain](https://github.com/marlof2/brain).
+Após a instalação, o `AGENTS.md` orienta a leitura das skills em `brain/skills/`.
 
 Garantias que valem para qualquer instalação:
 
