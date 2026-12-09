@@ -16,7 +16,7 @@ atualizado: 2026-12-09
 
 ## O que a cópia garante
 
-- **Núcleo e máquina vão inteiros; `Projeto/` nasce vazio.** O destino recebe `Nucleo/`, `_bin/`, `brain.sh`, as skills oficiais em `brain/skills/` e as integrações do Claude Code e do Codex, mais uma camada de Projeto mínima com as fontes do próprio destino.
+- **Núcleo e máquina vão inteiros; `Projeto/` nasce vazio.** O destino recebe `Nucleo/`, `_bin/`, `brain.sh`, as skills oficiais em `brain/skills/` e os modelos do Claude Code e do Codex em `brain/integracoes/`, mais uma camada de Projeto mínima com as fontes do próprio destino. O setup usa os modelos para configurar os clientes nos caminhos nativos do projeto.
 - **O significado das regras do Núcleo é preservado.** É o ponto inteiro do modelo. Afirmações sobre a configuração do repositório de origem são identificadas como exemplos herdados, sem virar requisitos locais. Se foi preciso mudar uma regra para o projeto novo funcionar, essa regra não era geral (ver *"O que vai para qual camada"* em [Como Usar Este Brain](Como%20Usar%20Este%20Brain.md)).
 - **O adaptador Laravel vai junto.** Laravel é a stack padrão da empresa; adaptador de outra stack só entra no projeto que a usa.
 - **A versão herdada do Núcleo fica registrada** em `versao_nucleo:` no MANIFESTO do projeto. É o que permite responder depois: *"este projeto está atrasado em relação à base?"*

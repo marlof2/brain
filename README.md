@@ -1,7 +1,8 @@
 # Brain
 
 Esta é a origem Git da base compartilhada do Brain para Codex e Claude Code.
-As skills oficiais ficam em [`brain/skills/`](brain/skills/). Cada projeto
+As skills oficiais ficam em [`brain/skills/`](brain/skills/) e os modelos de
+Codex e Claude Code em [`brain/integracoes/`](brain/integracoes/). Cada projeto
 versiona o próprio conhecimento em `brain/Projeto/`.
 
 ## Primeiro uso no seu projeto
@@ -29,8 +30,10 @@ conferir os hooks e mesclar instruções ou configurações preexistentes. Use
 `--verificar-integracao codex` ou `--verificar-integracao claude` com o
 instalador local para conferir os arquivos do cliente.
 
-O setup instala as skills em `brain/skills/` e cria `brain/Projeto/` com os
-guias e rascunhos iniciais. O Codex lê o `SKILL.md` indicado pelo `AGENTS.md`.
+O setup instala as skills em `brain/skills/` e usa os modelos do Brain para
+configurar `.codex/` e `.claude/` no destino. Ele cria os arquivos que faltam.
+Quando já existe configuração, o setup preserva o arquivo e indica o que o agente
+deve revisar e mesclar. Os guias e rascunhos iniciais ficam em `brain/Projeto/`. O Codex lê o `SKILL.md` indicado pelo `AGENTS.md`.
 O Claude Code pode usar os atalhos em `.claude/skills/` ou ler a skill direto
 do Brain. Para preencher as notas de Produto, Domínio, Especificações e outras
 áreas, use [brain-init](brain/skills/brain-init/SKILL.md). Em projetos grandes,
@@ -52,7 +55,8 @@ do clone da origem, conforme o primeiro uso, com `--atualizar` e depois com
 precisam de `--base-ref` e, quando necessário, `--base-source` da distribuição
 anterior. Após a migração, inclua no `AGENTS.md` a orientação para ler
 `brain/skills/<nome>/SKILL.md`. A atualização preserva `brain/Projeto/` e as
-skills próprias da equipe.
+skills próprias da equipe. A atualização traz também os modelos de integração
+e indica diferenças que precisem de mesclagem nos manifestos locais.
 
 A equipe pode versionar a instalação e suas atualizações no Git do projeto.
 Quem clonar esse projeto recebe a versão já escolhida. Para manter a base

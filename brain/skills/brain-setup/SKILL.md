@@ -6,7 +6,8 @@ description: Instala o Brain completo no repositório atual, com Núcleo, máqui
 # Setup do Brain
 
 **Resultado:** `brain/` com `brain.sh`, `_bin/`, `Nucleo/` e `Projeto/`, além das
-skills e da integração do cliente. Uma instalação nova entrega Produto, Domínio,
+skills e dos modelos em `brain/integracoes/`. O setup configura os clientes
+nos caminhos nativos do projeto. Uma instalação nova entrega Produto, Domínio,
 Especificações, Design Técnico, Decisões e Registros com guias e rascunhos iniciais.
 A criação de toda a estrutura faz parte do setup. O `brain-init` preenche o
 conhecimento do projeto sob demanda.

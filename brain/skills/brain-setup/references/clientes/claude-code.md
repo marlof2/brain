@@ -7,6 +7,10 @@ Versão de referência: 2.1.337 (06/12/2026). Documentação:
 [configuração](https://code.claude.com/docs/en/settings),
 [workflows](https://code.claude.com/docs/en/workflows).
 
+O setup configura o Claude Code a partir dos modelos em
+[`brain/integracoes/claude/`](../../../../integracoes/claude/).
+Os caminhos abaixo são os usados no projeto de destino.
+
 ## Arquivos
 
 | Recurso | Local | Contrato |

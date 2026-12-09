@@ -36,7 +36,9 @@ do [brain-setup](../brain-setup/references/instalacao.md#instruções-skills-e-h
 
 Com a atualização autorizada, repita o comando com `--aplicar`. Se precisar
 fixar a revisão conferida, use o commit exibido em `--ref`. O comando preserva
-`brain/Projeto/`, as instruções e os manifests locais. O script altera apenas
+`brain/Projeto/`, as instruções e os manifests locais. Os modelos atualizados
+ficam em `brain/integracoes/`. Quando o diagnóstico apontar diferenças em
+manifestos locais, examine os modelos e mescle os pontos faltantes. O script altera apenas
 a versão no manifesto do Brain. Registre a atualização junto com seus
 arquivos `brain/.distribuicao.json` e o diff correspondente, para poder
 revertê-la com o Git.

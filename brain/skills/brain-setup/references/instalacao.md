@@ -3,7 +3,8 @@
 ## Origem e primeira execução
 
 O [repositório do Brain](https://github.com/marlof2/brain) centraliza o Núcleo,
-a máquina, as skills e os modelos de integração. O instalador lê uma revisão
+a máquina, as skills e os modelos do Codex e do Claude Code em
+`brain/integracoes/`. O instalador lê uma revisão
 Git da origem e grava o commit e os hashes dos arquivos distribuídos em
 `brain/.distribuicao.json`.
 
@@ -35,14 +36,15 @@ do projeto e executar o instalador que está em
      referência do cliente para resolver cada item e preserve as configurações locais.
 4. Siga as etapas 5 a 8 da skill para conferir e verificar a integração.
 
-Depois de obter a revisão Git, o instalador cria:
+Depois de obter a revisão Git, o instalador cria a estrutura e materializa
+as configurações a partir dos modelos oficiais:
 
 - `brain/` com Núcleo, máquina e `brain.sh`;
 - `AGENTS.md` e `CLAUDE.md` (`@AGENTS.md`), quando ausentes;
 - Claude Code: `.claude/settings.json`, links em `.claude/skills/`, papéis em
   `.claude/agents/`, regra em `.claude/rules/` e workflows em `.claude/workflows/`;
 - Codex: `.codex/hooks.json` e papéis em `.codex/agents/`;
-- as skills oficiais em `brain/skills/`.
+- as skills oficiais em `brain/skills/` e os modelos em `brain/integracoes/`.
 
 O próprio setup cria o MANIFESTO com `versao_nucleo` e a camada `Projeto/` limpa, com
 Produto, Domínio, Especificações, Design Técnico, Decisões e Registros. Inclui um

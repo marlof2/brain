@@ -5,6 +5,10 @@ Versão de referência: Codex CLI 0.167.0 (29/11/2026). O contrato de `UserPromp
 [hooks](https://learn.chatgpt.com/docs/hooks),
 [subagentes](https://learn.chatgpt.com/docs/agent-configuration/subagents).
 
+O setup configura o Codex a partir dos modelos em
+[`brain/integracoes/codex/`](../../../../integracoes/codex/).
+Os caminhos abaixo são os usados no projeto de destino.
+
 ## Arquivos
 
 | Recurso | Local | Contrato |

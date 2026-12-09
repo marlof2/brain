@@ -7,6 +7,7 @@ const os = require('node:os')
 const path = require('node:path')
 
 const LOCK = 'brain/.distribuicao.json'
+const INTEGRATIONS = 'brain/integracoes/'
 const MANIFESTS = ['.claude/settings.json', '.codex/hooks.json']
 const SKILLS = 'brain/skills/'
 const LEGACY_SKILLS = '.agents/skills/'
@@ -14,15 +15,25 @@ const OLD_FILES = new Set(['.agents/skills/brain-setup/assets/brain-base.json.gz
   '.agents/skills/brain-setup/scripts/empacotar.cjs'])
 const VERSION = /^(versao_nucleo:[ \t]*)"?([0-9]+\.[0-9]+\.[0-9]+)"?[ \t]*$/m
 
+function nativeFile(file) {
+  return MANIFESTS.includes(file) ||
+    /^\.claude\/(agents|rules|workflows)\/brain-[\w-]+\.(md|js)$/.test(file) ||
+    /^\.codex\/agents\/(executor|leitor|revisor)\.toml$/.test(file)
+}
+
+function templatePath(native) {
+  return INTEGRATIONS + native.slice(1)
+}
+
 function managed(file, legacy = false) {
   if (file.split('/').some(part => !part || part === '.' || part === '..' || part.toLowerCase() === '.git') ||
       /[\\:\p{Cc}]/u.test(file)) return false
   if (OLD_FILES.has(file)) return legacy
   if (/^\.agents\/skills\/brain-[\w-]+\//.test(file)) return legacy
+  if (file.startsWith(INTEGRATIONS)) return nativeFile('.' + file.slice(INTEGRATIONS.length))
+  if (file.startsWith('.')) return legacy && nativeFile(file) && !MANIFESTS.includes(file)
   return file === 'brain/brain.sh' || /^brain\/Nucleo\//.test(file) ||
-    /^brain\/_bin\/.*\.cjs$/.test(file) || /^brain\/skills\/brain-[\w-]+\//.test(file) ||
-    /^\.claude\/(agents|rules|workflows)\/brain-[\w-]+\.(md|js)$/.test(file) ||
-    /^\.codex\/agents\/(executor|leitor|revisor)\.toml$/.test(file)
+    /^brain\/_bin\/.*\.cjs$/.test(file) || /^brain\/skills\/brain-[\w-]+\//.test(file)
 }
 
 function source(value) {
@@ -62,16 +73,18 @@ function snapshot(repository, ref, { legacy = false } = {}) {
     const tree = runGit(temporary, ['ls-tree', '-rz', commit]).toString().split('\0').filter(Boolean)
     const setup = 'brain-setup/SKILL.md'
     const oldLayout = legacy && !tree.some(entry => entry.endsWith('\t' + SKILLS + setup))
+    const oldIntegration = legacy && !tree.some(entry => entry.split('\t')[1]?.startsWith(INTEGRATIONS))
     const skillRoot = oldLayout ? LEGACY_SKILLS : SKILLS
     const paths = []
     for (const entry of tree) {
       const tab = entry.indexOf('\t')
       const file = entry.slice(tab + 1)
-      if (!managed(file, oldLayout) && !MANIFESTS.includes(file)) continue
+      if (!(nativeFile(file) ? oldIntegration : managed(file, oldLayout))) continue
       if (!/^100(?:644|755) blob /.test(entry)) throw new Error('Esperado arquivo regular na origem: ' + file)
       paths.push(file)
     }
-    for (const file of [...MANIFESTS, 'brain/brain.sh', 'brain/_bin/comandos/manter.cjs',
+    const configPaths = oldIntegration ? MANIFESTS : MANIFESTS.map(templatePath)
+    for (const file of [...configPaths, 'brain/brain.sh', 'brain/_bin/comandos/manter.cjs',
       skillRoot + setup, skillRoot + 'brain-setup/references/entrada-agentes.md',
       ...(legacy ? [] : [SKILLS + 'brain-setup/scripts/instalar.cjs', SKILLS + 'brain-setup/scripts/origem.cjs',
         SKILLS + 'brain-update/SKILL.md'])]) {
@@ -80,7 +93,13 @@ function snapshot(repository, ref, { legacy = false } = {}) {
     if (!paths.some(file => file.startsWith('brain/Nucleo/'))) throw new Error('Núcleo ausente na origem.')
     runGit(temporary, ['read-tree', commit])
     runGit(temporary, ['checkout-index', '-z', '--stdin'], Buffer.from(paths.join('\0') + '\0'))
-    return { version, commit, files: new Map(paths.map(file => [file, fs.readFileSync(path.join(temporary, file))])) }
+    const files = new Map(paths.map(file => [file, fs.readFileSync(path.join(temporary, file))]))
+    if (!oldIntegration) {
+      for (const file of paths.filter(file => file.startsWith(INTEGRATIONS))) {
+        files.set('.' + file.slice(INTEGRATIONS.length), files.get(file))
+      }
+    }
+    return { version, commit, files }
   } finally {
     fs.rmSync(temporary, { recursive: true, force: true })
   }
@@ -124,4 +143,4 @@ function readReceipt(root) {
   return record
 }
 
-module.exports = { LOCK, MANIFESTS, SKILLS, LEGACY_SKILLS, VERSION, managed, source, snapshot, hash, receipt, localFile, readReceipt }
+module.exports = { LOCK, MANIFESTS, SKILLS, LEGACY_SKILLS, VERSION, managed, templatePath, source, snapshot, hash, receipt, localFile, readReceipt }

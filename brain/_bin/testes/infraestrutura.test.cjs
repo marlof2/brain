@@ -18,7 +18,8 @@ const { after, test } = require('node:test')
 
 const root = path.resolve(__dirname, '../../..')
 const installer = path.join(root, 'brain/skills/brain-setup/scripts/instalar.cjs')
-const workflow = path.join(root, '.claude/workflows/brain-auditoria.js')
+const { managed, templatePath } = require(path.join(path.dirname(installer), 'origem.cjs'))
+const workflow = path.join(root, templatePath('.claude/workflows/brain-auditoria.js'))
 // O harness executado dentro de um destino instalado não reinstala: evita recursão.
 const skipInstall = !fs.existsSync(installer) || process.env.BRAIN_HARNESS_ANINHADO === '1'
 
@@ -42,10 +43,9 @@ function gitFixture(dir, ...args) {
 function fixtureSource() {
   if (fixture) return fixture
   fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-origem-teste-'))
-  const { MANIFESTS, managed } = require(path.join(path.dirname(installer), 'origem.cjs'))
   const files = gitFixture(root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard').split('\0')
   for (const file of [...new Set(files), 'brain/MANIFESTO.md']) {
-    if (file !== 'brain/MANIFESTO.md' && !MANIFESTS.includes(file) && !managed(file)) continue
+    if (file !== 'brain/MANIFESTO.md' && !managed(file)) continue
     if (!fs.existsSync(path.join(root, file))) continue
     fs.mkdirSync(path.dirname(path.join(fixture, file)), { recursive: true })
     fs.copyFileSync(path.join(root, file), path.join(fixture, file))
@@ -83,7 +83,7 @@ test('instalação preserva instruções e executa os hooks do Claude e do Codex
   const projectIgnore = '/storage/\n'
   fs.writeFileSync(path.join(target, '.gitignore'), projectIgnore)
   const codexFile = path.join(target, '.codex/hooks.json')
-  const codexTemplate = JSON.parse(fs.readFileSync(path.join(root, '.codex/hooks.json'), 'utf8'))
+  const codexTemplate = JSON.parse(fs.readFileSync(path.join(root, templatePath('.codex/hooks.json')), 'utf8'))
   const localHook = { hooks: [{ type: 'command', command: 'echo local' }] }
   const codexExisting = JSON.stringify({ hooks: { SessionStart: codexTemplate.hooks.SessionStart, Stop: [localHook] } })
   fs.mkdirSync(path.dirname(codexFile))
@@ -143,9 +143,15 @@ test('instalação preserva instruções e executa os hooks do Claude e do Codex
   for (const file of ['brain/skills/brain-setup/scripts/instalar.cjs', 'brain/skills/brain-setup/references/entrada-agentes.md',
     'brain/skills/brain-setup/references/clientes/claude-code.md',
     '.claude/agents/brain-leitor.md', '.claude/agents/brain-revisor.md', '.claude/rules/brain-fluxo.md',
-    '.claude/workflows/brain-auditoria.js', '.codex/agents/revisor.toml'].filter(file => fs.existsSync(path.join(root, file)))) {
-    assert.equal(fs.readFileSync(path.join(target, file), 'utf8'), fs.readFileSync(path.join(root, file), 'utf8'), file)
+    '.claude/workflows/brain-auditoria.js', '.codex/agents/revisor.toml']) {
+    const reference = file.startsWith('.') ? templatePath(file) : file
+    assert.equal(fs.readFileSync(path.join(target, file), 'utf8'), fs.readFileSync(path.join(root, reference), 'utf8'), file)
   }
+  assert.equal(fs.existsSync(path.join(fixtureSource(), '.claude')), false)
+  assert.equal(fs.existsSync(path.join(fixtureSource(), '.codex')), false)
+  const claudeManifest = '.claude/settings.json'
+  assert.deepEqual(fs.readFileSync(path.join(target, claudeManifest)),
+    fs.readFileSync(path.join(root, templatePath(claudeManifest))))
 
   const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-estado-teste-'))
   t.after(() => fs.rmSync(stateDir, { recursive: true, force: true }))
@@ -231,12 +237,20 @@ test('migração move skills oficiais e preserva as skills da equipe', { skip: s
   gitFixture(temporary, 'clone', '--quiet', fixtureSource(), oldOrigin)
   fs.mkdirSync(path.join(oldOrigin, '.agents'))
   gitFixture(oldOrigin, 'mv', 'brain/skills', '.agents/skills')
+  for (const client of ['claude','codex']) {
+    gitFixture(oldOrigin, 'mv', 'brain/integracoes/' + client, '.' + client)
+  }
   gitFixture(oldOrigin, 'commit', '-qm', 'Layout anterior')
   gitFixture(temporary, 'init', '--quiet', target)
   passed(run(target, process.execPath, installArgs(installer, target)))
 
   fs.mkdirSync(path.join(target, '.agents'))
   fs.renameSync(path.join(target, 'brain/skills'), path.join(target, '.agents/skills'))
+  fs.rmSync(path.join(target, 'brain/integracoes'), { recursive: true })
+  const codexConfig = path.join(target, '.codex/hooks.json')
+  const localConfig = JSON.parse(fs.readFileSync(codexConfig, 'utf8'))
+  localConfig.preferenciaEquipe = true
+  fs.writeFileSync(codexConfig, JSON.stringify(localConfig))
   const { LOCK, receipt, snapshot } = require(path.join(path.dirname(installer), 'origem.cjs'))
   const record = receipt(oldOrigin, 'HEAD', snapshot(oldOrigin, 'HEAD', { legacy: true }))
   fs.writeFileSync(path.join(target, LOCK), JSON.stringify(record))
@@ -261,6 +275,8 @@ test('migração move skills oficiais e preserva as skills da equipe', { skip: s
   passed(run(target, process.execPath, [...args, '--aplicar']))
   assert.equal(fs.existsSync(path.join(target, '.agents/skills/brain-init/SKILL.md')), false)
   assert.equal(fs.readlinkSync(official), '../../brain/skills/brain-init')
+  assert.ok(fs.statSync(path.join(target, templatePath('.codex/hooks.json'))).isFile())
+  assert.deepEqual(JSON.parse(fs.readFileSync(codexConfig, 'utf8')), localConfig)
   assert.ok(fs.statSync(path.join(official, 'SKILL.md')).isFile())
   assert.equal(fs.readFileSync(path.join(localAlias, 'SKILL.md'), 'utf8'), 'Skill do projeto.\n')
   assert.deepEqual(fs.readFileSync(prd), before)
@@ -481,7 +497,7 @@ test('workflow de auditoria investiga três dimensões em leitura e verifica ach
 })
 
 function loadWorkflow(name) {
-  const file = path.join(root, '.claude/workflows', name)
+  const file = path.join(root, templatePath('.claude/workflows/' + name))
   const source = fs.readFileSync(file, 'utf8')
   assert.match(source, /^export const meta = \{/)
   const meta = source.match(/phases: \[([^\]]*)\]/)
@@ -495,7 +511,7 @@ function loadWorkflow(name) {
   }) }
 }
 
-const planWorkflow = path.join(root, '.claude/workflows/brain-plano.js')
+const planWorkflow = path.join(root, templatePath('.claude/workflows/brain-plano.js'))
 test('workflow de plano pesquisa em leitura e para no ponto de aprovação', { skip: !fs.existsSync(planWorkflow) }, async () => {
   const { run } = loadWorkflow('brain-plano.js')
   const types = []
@@ -535,7 +551,7 @@ test('workflow de plano pesquisa em leitura e para no ponto de aprovação', { s
   assert.equal(failed.estado, 'inconclusivo')
 })
 
-const reviewWorkflow = path.join(root, '.claude/workflows/brain-revisao.js')
+const reviewWorkflow = path.join(root, templatePath('.claude/workflows/brain-revisao.js'))
 test('workflow de revisão prioriza e agrupa achados por arquivo, preservando vereditos independentes', { skip: !fs.existsSync(reviewWorkflow) }, async () => {
   const { run } = loadWorkflow('brain-revisao.js')
   let reviews = 0

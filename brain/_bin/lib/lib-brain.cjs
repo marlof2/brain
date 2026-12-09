@@ -133,7 +133,7 @@ function walkMarkdown(dir, out) {
   }
 
   for (const entry of entries) {
-    if (IGNORED_DIRS.has(entry.name) || (dir === VAULT_DIR && entry.name === 'skills')) continue
+    if (IGNORED_DIRS.has(entry.name) || (dir === VAULT_DIR && ['skills', 'integracoes'].includes(entry.name))) continue
     const full = path.join(dir, entry.name)
 
     if (entry.isDirectory()) {
@@ -146,7 +146,7 @@ function walkMarkdown(dir, out) {
 
 /**
  * Carrega as notas do brain com frontmatter interpretado.
- * `INDICE.md` é gerado. `skills/` contém procedimentos, com metadados próprios.
+ * `INDICE.md` é gerado. `skills/` e `integracoes/` são infraestrutura do agente.
  */
 function loadNotes({ metadataOnly = false } = {}) {
   const files = []
@@ -214,7 +214,7 @@ function tagsGenericas(notes) {
 // Estado do trabalho aberto que exige ação dos agentes antes de encerrar.
 // A assinatura cobre caminhos e conteúdo do Brain, da infraestrutura nativa e
 // das fontes monitoradas; derivados regenerados por `finalizar` ficam de fora.
-const INFRA_PATH = /^(brain\/(?:_bin|skills)\/|brain\/brain\.sh$|brain\/Projeto\/[^/]+\.test\.cjs$|\.claude\/|\.codex\/|\.devin\/|\.agents\/|AGENTS\.md$|CLAUDE\.md$)/
+const INFRA_PATH = /^(brain\/(?:_bin|skills|integracoes)\/|brain\/brain\.sh$|brain\/Projeto\/[^/]+\.test\.cjs$|\.claude\/|\.codex\/|\.devin\/|\.agents\/|AGENTS\.md$|CLAUDE\.md$)/
 const DERIVED_PATHS = new Set(['brain/INDICE.md', 'brain/Projeto/Registros/Pendencias.md', 'brain/Projeto/_Inventário do Projeto.md'])
 const SECRET_PATH = /(^|\/)\.env(?:\.|$)|\.(pem|key)$/i
 
