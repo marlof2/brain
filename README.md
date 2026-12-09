@@ -49,11 +49,20 @@ node brain/skills/brain-setup/scripts/instalar.cjs --project-root "$PWD" --atual
 node brain/skills/brain-setup/scripts/instalar.cjs --project-root "$PWD" --atualizar --aplicar
 ```
 
-Se as skills oficiais ainda estiverem em `.agents/skills/`, use o instalador
-do clone da origem, conforme o primeiro uso, com `--atualizar` e depois com
-`--aplicar`. Instalações anteriores a `brain/.distribuicao.json` também
-precisam de `--base-ref` e, quando necessário, `--base-source` da distribuição
-anterior. Após a migração, inclua no `AGENTS.md` a orientação para ler
+Na primeira atualização da versão 2.3.0 ou anterior, use o instalador de um
+clone novo da origem. A versão anterior busca as integrações nos caminhos
+antigos. Na raiz do projeto, rode:
+
+```sh
+brain_source=$(mktemp -d)
+git clone https://github.com/marlof2/brain.git "$brain_source" &&
+  node "$brain_source/brain/skills/brain-setup/scripts/instalar.cjs" \
+    --project-root "$PWD" --atualizar
+```
+
+Revise a prévia e repita a chamada ao Node com `--aplicar`. Se a instalação
+ainda não tiver `brain/.distribuicao.json`, informe também `--base-ref` e,
+quando necessário, `--base-source` da distribuição anterior. Após a migração, inclua no `AGENTS.md` a orientação para ler
 `brain/skills/<nome>/SKILL.md`. A atualização preserva `brain/Projeto/` e as
 skills próprias da equipe. A atualização traz também os modelos de integração
 e indica diferenças que precisem de mesclagem nos manifestos locais.
