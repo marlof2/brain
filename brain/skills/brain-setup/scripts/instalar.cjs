@@ -10,7 +10,7 @@ const { createInterface } = require('node:readline')
 const { LOCK, MANIFESTS, OBSIDIAN, OBSIDIAN_FILES, CLIENTS, selected, SKILLS, LEGACY_SKILLS, VERSION, source, snapshot, hash, receipt, localFile, readReceipt } = require('./origem.cjs')
 
 const VALUE_OPTIONS = new Set(['project-root', 'name', 'verificar-integracao', 'source', 'ref', 'base-ref', 'base-source', 'client', 'obsidian'])
-const DEFAULT_SOURCE = 'https://github.com/marlof2/brain.git'
+const DEFAULT_SOURCE = 'git@gitlab.saude.ba.gov.br:ndia/brain.git'
 const FLAGS = new Set(['atualizar', 'aplicar'])
 
 function usage() {

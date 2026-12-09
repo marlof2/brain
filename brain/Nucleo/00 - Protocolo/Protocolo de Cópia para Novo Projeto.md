@@ -37,7 +37,7 @@ Isso é consequência aceita, não descuido. O que a torna administrável:
 | Correção de texto, exemplo, link | correção (1.0.1) |
 | Regra muda de conteúdo, ou é removida | maior (2.0.0) |
 
-**O repositório oficial.** O [repositório oficial do Brain](https://github.com/marlof2/brain) mantém a base e suas revisões. O instalador registra o commit de origem, além da versão do Núcleo no manifesto.
+**O repositório oficial.** O [repositório oficial do Brain](https://gitlab.saude.ba.gov.br/ndia/brain) mantém a base e suas revisões. O instalador registra o commit de origem, além da versão do Núcleo no manifesto.
 
 **Propagação oportunista, não em lote.** Quando abrir um projeto antigo, compare a versão do Núcleo dele com a de referência. Se estiver atrás e houver escopo autorizado, use `brain-update` para conferir a revisão, preservar as adaptações locais e atualizar aquele projeto. A camada `Projeto/` permanece no destino.
 

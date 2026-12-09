@@ -15,7 +15,7 @@ Não faça commit, push, merge ou deploy sem autorização.
 - Siga a autoalimentação do Brain ao atualizar notas ou fontes. Depois de revisar os vínculos, execute `./brain/brain.sh finalizar` antes de encerrar uma implementação. Use `./brain/brain.sh harness` em mudanças da infraestrutura do Brain.
 - Antes da resposta final no Codex, execute `./brain/brain.sh modelos-executados` e inclua seu resumo de modelos observados e subagentes. Informe ausência de evidência quando indicada. Em qualquer cliente, informe o modelo principal selecionado como **Modelo principal:** seguido apenas do nome ou de “desconhecido”. Quando houver subagentes, distinga modelos solicitados e confirmados. Em pausas de aprovação, preserve o formato exato de `brain-fluxo`.
   Em retomadas da mesma tarefa que passaram por mais de um turno, use `modelos-executados --turnos N` com a quantidade de turnos consecutivos da tarefa.
-- Brain ausente: instale pelo [Git oficial do Brain](https://github.com/marlof2/brain), seguindo o README. Estrutura incompleta ou hooks falhando: skill `brain-setup`.
+- Brain ausente: instale pelo [Git oficial do Brain](https://gitlab.saude.ba.gov.br/ndia/brain), seguindo o README. Estrutura incompleta ou hooks falhando: skill `brain-setup`.
 - Avançar a revisão da base distribuída pelo Git: skill `brain-update`.
 - Preencher `brain/Projeto/` com o conhecimento local: skill `brain-init`.
 - Revisar conhecimento existente contra o código: skill `brain-audit`.

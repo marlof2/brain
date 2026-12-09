@@ -14,8 +14,10 @@ Na raiz do projeto, gere a prévia:
 node brain/skills/brain-setup/scripts/instalar.cjs --project-root "$PWD" --atualizar
 ```
 
-Para escolher outra referência ou mudar explicitamente a origem, use
-`--source REPOSITORIO` e/ou `--ref REF`. Uma instalação anterior ao registro
+Para escolher outra referência ou mudar a origem, use `--source REPOSITORIO` e/ou
+`--ref REF`. Para migrar uma instalação que ainda aponta para o GitHub,
+use `--source git@gitlab.saude.ba.gov.br:ndia/brain.git --ref HEAD` na
+prévia e na aplicação. Uma instalação anterior ao registro
 de distribuição requer `--base-ref COMMIT` da versão que ela recebeu e
 `--base-source REPOSITORIO` quando aquele commit estiver em outra origem.
 Localize essa referência pelo histórico. Em instalações sem esta skill ou

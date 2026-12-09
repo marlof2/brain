@@ -2,7 +2,7 @@
 
 ## Origem e primeira execução
 
-O [repositório do Brain](https://github.com/marlof2/brain) centraliza o Núcleo,
+O [repositório do Brain](https://gitlab.saude.ba.gov.br/ndia/brain) centraliza o Núcleo,
 a máquina, as skills e os modelos de integração em
 `brain/integracoes/`. O instalador lê uma revisão
 Git da origem e grava o commit e os hashes dos arquivos distribuídos em
@@ -28,7 +28,7 @@ do projeto e executar o instalador que está em
    Use `--client kiro`, `--client codex` ou `--client claude` conforme o pedido.
    Omita a opção para instalar apenas a base.
    `--name "Nome do Projeto"` é opcional. A origem padrão é
-   `https://github.com/marlof2/brain.git` e a referência padrão é `HEAD`.
+   `git@gitlab.saude.ba.gov.br:ndia/brain.git` e a referência padrão é `HEAD`.
    Use `--source` para outra origem autorizada, inclusive um repositório Git
    local, e `--ref` para selecionar branch, tag ou commit. Repositórios
    privados usam a autenticação configurada no Git.

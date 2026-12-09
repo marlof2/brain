@@ -13,7 +13,7 @@ conhecimento do projeto sob demanda.
 
 **Pré-condições:** o projeto (Laravel, padrão da empresa) já existe como
 repositório Git, com Git, shell POSIX e Node 20+ no host. A skill busca
-os arquivos da revisão selecionada em [marlof2/brain](https://github.com/marlof2/brain),
+os arquivos da revisão selecionada em [ndia/brain](https://gitlab.saude.ba.gov.br/ndia/brain),
 ou na origem oficial indicada pela equipe. O destino é a raiz Git do projeto
 em atendimento. Na primeira instalação, siga o README da origem Git para
 executar o instalador de um clone separado. As skills oficiais ficam instaladas

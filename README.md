@@ -1,6 +1,6 @@
 # Brain
 
-Esta é a origem Git da base compartilhada do Brain para Codex e Claude Code.
+Esta é a origem oficial da base compartilhada do Brain no GitLab da empresa.
 As skills oficiais ficam em [`brain/skills/`](brain/skills/) e os modelos de
 Codex, Claude Code e Kiro em [`brain/integracoes/`](brain/integracoes/). Cada projeto
 versiona o próprio conhecimento em `brain/Projeto/`.
@@ -10,7 +10,7 @@ versiona o próprio conhecimento em `brain/Projeto/`.
 Abra o repositório de destino com seu agente de IA e envie este pedido:
 
 > Instale o Brain neste repositório a partir de
-> https://github.com/marlof2/brain e configure para o Kiro. Leia este README,
+> https://gitlab.saude.ba.gov.br/ndia/brain e configure para o Kiro. Leia este README,
 > siga a skill brain-setup e preserve as configurações e skills do projeto.
 > Na instalação, pergunte se quero usar Obsidian e confira a integração escolhida.
 
@@ -19,12 +19,13 @@ Node.js 20 ou superior. Para instalar manualmente, execute da raiz do projeto:
 
 ```sh
 brain_source=$(mktemp -d)
-git clone https://github.com/marlof2/brain.git "$brain_source" &&
+git clone git@gitlab.saude.ba.gov.br:ndia/brain.git "$brain_source" &&
   node "$brain_source/brain/skills/brain-setup/scripts/instalar.cjs" \
     --project-root "$PWD" --client kiro
 ```
 
-O instalador usa a origem oficial por padrão. Para uma versão escolhida pela
+O instalador usa o GitLab da empresa por padrão. Use uma conta com acesso ao
+projeto e uma chave SSH cadastrada no GitLab. Para uma versão escolhida pela
 equipe, faça checkout da tag ou do commit no clone e passe a mesma referência
 em `--ref`. Depois, siga [brain-setup](brain/skills/brain-setup/SKILL.md) para
 conferir os hooks e mesclar instruções ou configurações preexistentes. Use
@@ -76,15 +77,29 @@ node brain/skills/brain-setup/scripts/instalar.cjs --project-root "$PWD" --atual
 node brain/skills/brain-setup/scripts/instalar.cjs --project-root "$PWD" --atualizar --aplicar
 ```
 
-Na primeira atualização da versão 2.3.0 ou anterior, use o instalador de um
+### Migrar uma instalação que ainda aponta para o GitHub
+
+Na raiz do projeto, indique o GitLab na prévia. Use `--ref HEAD` para seguir a
+branch padrão do GitLab, ou selecione a tag ou o commit da sua equipe:
+
+```sh
+node brain/skills/brain-setup/scripts/instalar.cjs --project-root "$PWD" \
+  --atualizar --source git@gitlab.saude.ba.gov.br:ndia/brain.git --ref HEAD
+```
+
+Após revisar, repita com `--aplicar`. O registro `brain/.distribuicao.json`
+passa a apontar para o GitLab e as próximas atualizações usam essa origem.
+
+Para migrar a versão 2.3.0 ou anterior, use o instalador de um
 clone novo da origem. A versão anterior busca as integrações nos caminhos
 antigos. Na raiz do projeto, rode:
 
 ```sh
 brain_source=$(mktemp -d)
-git clone https://github.com/marlof2/brain.git "$brain_source" &&
+git clone git@gitlab.saude.ba.gov.br:ndia/brain.git "$brain_source" &&
   node "$brain_source/brain/skills/brain-setup/scripts/instalar.cjs" \
-    --project-root "$PWD" --atualizar
+    --project-root "$PWD" --atualizar \
+    --source git@gitlab.saude.ba.gov.br:ndia/brain.git --ref HEAD
 ```
 
 Revise a prévia e repita a chamada ao Node com `--aplicar`. Se a instalação

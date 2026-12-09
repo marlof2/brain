@@ -27,7 +27,7 @@ Os procedimentos são skills conduzidas pelo próprio agente de IA:
 | `brain-audit` | Revisar o conhecimento de um projeto em andamento contra o código. |
 
 Para instalar pela primeira vez, peça ao agente que siga o README do
-[repositório oficial do Brain](https://github.com/marlof2/brain).
+[repositório oficial do Brain](https://gitlab.saude.ba.gov.br/ndia/brain).
 O setup pergunta se você quer abrir `brain/` no Obsidian. As mesmas notas
 funcionam em Markdown com ou sem o aplicativo. Após a instalação, o
 `AGENTS.md` orienta a leitura das skills em `brain/skills/`.
