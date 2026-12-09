@@ -2,7 +2,7 @@
 
 Esta é a origem Git da base compartilhada do Brain para Codex e Claude Code.
 As skills oficiais ficam em [`brain/skills/`](brain/skills/) e os modelos de
-Codex e Claude Code em [`brain/integracoes/`](brain/integracoes/). Cada projeto
+Codex, Claude Code e Kiro em [`brain/integracoes/`](brain/integracoes/). Cada projeto
 versiona o próprio conhecimento em `brain/Projeto/`.
 
 ## Primeiro uso no seu projeto
@@ -10,8 +10,8 @@ versiona o próprio conhecimento em `brain/Projeto/`.
 Abra o repositório de destino com seu agente de IA e envie este pedido:
 
 > Instale o Brain neste repositório a partir de
-> https://github.com/marlof2/brain. Leia este README, siga a skill
-> brain-setup da origem e preserve as configurações e skills do projeto.
+> https://github.com/marlof2/brain e configure para o Kiro. Leia este README,
+> siga a skill brain-setup e preserve as configurações e skills do projeto.
 > Ao final, confira a integração do cliente que estou usando.
 
 Você precisa de um repositório Git já inicializado, Git, shell POSIX e
@@ -20,20 +20,28 @@ Node.js 20 ou superior. Para instalar manualmente, execute da raiz do projeto:
 ```sh
 brain_source=$(mktemp -d)
 git clone https://github.com/marlof2/brain.git "$brain_source" &&
-  node "$brain_source/brain/skills/brain-setup/scripts/instalar.cjs"     --project-root "$PWD"
+  node "$brain_source/brain/skills/brain-setup/scripts/instalar.cjs"     --project-root "$PWD" --client kiro
 ```
 
 O instalador usa a origem oficial por padrão. Para uma versão escolhida pela
 equipe, faça checkout da tag ou do commit no clone e passe a mesma referência
 em `--ref`. Depois, siga [brain-setup](brain/skills/brain-setup/SKILL.md) para
 conferir os hooks e mesclar instruções ou configurações preexistentes. Use
-`--verificar-integracao codex` ou `--verificar-integracao claude` com o
+`--verificar-integracao` com `codex`, `claude` ou `kiro` com o
 instalador local para conferir os arquivos do cliente.
 
-O setup instala as skills em `brain/skills/` e usa os modelos do Brain para
-configurar `.codex/` e `.claude/` no destino. Ele cria os arquivos que faltam.
-Quando já existe configuração, o setup preserva o arquivo e indica o que o agente
-deve revisar e mesclar. Os guias e rascunhos iniciais ficam em `brain/Projeto/`. O Codex lê o `SKILL.md` indicado pelo `AGENTS.md`.
+Sem `--client`, o setup instala a base, incluindo as skills em
+`brain/skills/`, os modelos em `brain/integracoes/` e a estrutura
+`brain/Projeto/`. Escolha `--client kiro`, `--client codex` ou
+`--client claude` para configurar apenas aquele cliente. Se já tiver
+a base, execute o instalador local com `--client NOME` para acrescentar uma
+integração. Quando uma configuração já existe, o setup preserva o arquivo e
+indica o que revisar e mesclar.
+
+O Kiro recebe hooks, steering e entradas nativas de skills em `.kiro/`.
+As entradas apontam para os procedimentos oficiais em `brain/skills/`.
+Consulte a [referência do Kiro](brain/skills/brain-setup/references/clientes/kiro.md).
+O Codex lê o `SKILL.md` indicado pelo `AGENTS.md`.
 O Claude Code pode usar os atalhos em `.claude/skills/` ou ler a skill direto
 do Brain. Para preencher as notas de Produto, Domínio, Especificações e outras
 áreas, use [brain-init](brain/skills/brain-init/SKILL.md). Em projetos grandes,
@@ -41,7 +49,8 @@ comece pelos módulos mais críticos.
 
 ## Atualizar e migrar
 
-Siga [brain-update](brain/skills/brain-update/SKILL.md). Na raiz do projeto,
+A atualização mantém os clientes já escolhidos. Siga
+[brain-update](brain/skills/brain-update/SKILL.md). Na raiz do projeto,
 rode a prévia, confira a revisão e aplique quando estiver tudo certo:
 
 ```sh

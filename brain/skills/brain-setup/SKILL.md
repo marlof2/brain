@@ -1,13 +1,12 @@
 ---
 name: brain-setup
-description: Instala o Brain completo no repositório atual, com Núcleo, máquina, integrações e a camada Projeto em branco com seus guias iniciais. Use para primeira instalação ou reparo da estrutura e dos hooks do Codex e Claude Code.
+description: Instala o Brain completo no repositório atual, com Núcleo, máquina, integrações e a camada Projeto em branco com seus guias iniciais. Use para primeira instalação ou configuração da integração de um cliente, como Codex, Claude Code ou Kiro.
 ---
 
 # Setup do Brain
 
 **Resultado:** `brain/` com `brain.sh`, `_bin/`, `Nucleo/` e `Projeto/`, além das
-skills e dos modelos em `brain/integracoes/`. O setup configura os clientes
-nos caminhos nativos do projeto. Uma instalação nova entrega Produto, Domínio,
+skills e dos modelos em `brain/integracoes/`. O setup configura apenas o cliente solicitado nos caminhos nativos do projeto. Uma instalação nova entrega Produto, Domínio,
 Especificações, Design Técnico, Decisões e Registros com guias e rascunhos iniciais.
 A criação de toda a estrutura faz parte do setup. O `brain-init` preenche o
 conhecimento do projeto sob demanda.
@@ -22,12 +21,12 @@ em `brain/skills/`, acessíveis pelo `AGENTS.md`. Em leitura, execute as etapas 
 
 ## Procedimento
 
-1. **Identifique o cliente em execução.** O Brain integra Claude Code e Codex.
-   Use a identidade informada pela sessão e as ferramentas nativas. Variáveis
-   de ambiente e a versão de uma CLI instalada servem de apoio. Leia a referência
-   correspondente, [Claude Code](references/clientes/claude-code.md) ou
-   [Codex](references/clientes/codex.md). Para outro cliente ou identidade sem
-   confirmação, siga o [procedimento manual](references/clientes/outros.md).
+1. **Identifique o cliente solicitado.** Use `--client codex`, `--client claude`
+   ou `--client kiro` quando o pedido nomear um cliente. Sem uma escolha, instale
+   apenas a base. O cliente que está executando a instalação pode ser diferente
+   daquele que o usuário quer configurar. Consulte a referência de
+   [Codex](references/clientes/codex.md), [Claude Code](references/clientes/claude-code.md),
+   [Kiro](references/clientes/kiro.md) ou o [procedimento manual](references/clientes/outros.md).
 2. **Levante o estado sem alterar nada.**
    - `git status --short`: trabalho alheio é preservado e não entra no seu diff.
    - Brain: `brain/brain.sh`, `brain/_bin/`, `brain/Nucleo/`, `brain/Projeto/`.
@@ -46,7 +45,9 @@ em `brain/skills/`, acessíveis pelo `AGENTS.md`. Em leitura, execute as etapas 
    Núcleo integralmente e cria a estrutura de Projeto no mesmo passo. Se o Brain
    já estiver presente, siga para a etapa 5. Para avançar a revisão da base em
    uma instalação existente, use `brain-update`.
-5. **Configure ou repare** somente o ausente ou divergente, conforme a
+5. **Configure ou repare o cliente solicitado.** Em uma base instalada, execute
+   o instalador local com `--client NOME` para adicionar a integração. Repare
+   somente o ausente ou divergente conforme a
    referência do cliente: entrada mínima, hooks, skills e, quando o cliente os
    suportar, regras, agentes e workflows. Mescle com o que existe: preserve
    chaves, hooks, permissões e integrações de outros clientes. Confira o diff

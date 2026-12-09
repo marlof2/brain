@@ -3,7 +3,7 @@
 ## Origem e primeira execução
 
 O [repositório do Brain](https://github.com/marlof2/brain) centraliza o Núcleo,
-a máquina, as skills e os modelos do Codex e do Claude Code em
+a máquina, as skills e os modelos de integração em
 `brain/integracoes/`. O instalador lê uma revisão
 Git da origem e grava o commit e os hashes dos arquivos distribuídos em
 `brain/.distribuicao.json`.
@@ -21,10 +21,12 @@ do projeto e executar o instalador que está em
 
    ```sh
    node /caminho/da/origem/brain/skills/brain-setup/scripts/instalar.cjs \
-     --project-root "$(git rev-parse --show-toplevel)"
+     --project-root "$(git rev-parse --show-toplevel)" --client kiro
    ```
 
    Rode o exemplo na raiz Git do destino e use o caminho do clone da origem.
+   Use `--client kiro`, `--client codex` ou `--client claude` conforme o pedido.
+   Omita a opção para instalar apenas a base.
    `--name "Nome do Projeto"` é opcional. A origem padrão é
    `https://github.com/marlof2/brain.git` e a referência padrão é `HEAD`.
    Use `--source` para outra origem autorizada, inclusive um repositório Git
@@ -36,15 +38,16 @@ do projeto e executar o instalador que está em
      referência do cliente para resolver cada item e preserve as configurações locais.
 4. Siga as etapas 5 a 8 da skill para conferir e verificar a integração.
 
-Depois de obter a revisão Git, o instalador cria a estrutura e materializa
-as configurações a partir dos modelos oficiais:
+A instalação base cria `brain/` e, se estiver ausente, `AGENTS.md`. Somente
+o cliente escolhido recebe sua configuração nativa:
 
-- `brain/` com Núcleo, máquina e `brain.sh`;
-- `AGENTS.md` e `CLAUDE.md` (`@AGENTS.md`), quando ausentes;
-- Claude Code: `.claude/settings.json`, links em `.claude/skills/`, papéis em
-  `.claude/agents/`, regra em `.claude/rules/` e workflows em `.claude/workflows/`;
-- Codex: `.codex/hooks.json` e papéis em `.codex/agents/`;
-- as skills oficiais em `brain/skills/` e os modelos em `brain/integracoes/`.
+- **Kiro:** `.kiro/hooks/`, `.kiro/steering/` e entradas de skills em `.kiro/skills/`.
+- **Claude Code:** `CLAUDE.md`, `.claude/settings.json`, atalhos de skills, papéis,
+  regras e workflows.
+- **Codex:** `.codex/hooks.json` e os papéis em `.codex/agents/`.
+
+O setup pode adicionar um cliente depois, com o instalador local e
+`--client NOME`. As integrações existentes permanecem no projeto.
 
 O próprio setup cria o MANIFESTO com `versao_nucleo` e a camada `Projeto/` limpa, com
 Produto, Domínio, Especificações, Design Técnico, Decisões e Registros. Inclui um
@@ -108,7 +111,7 @@ Use `./brain/brain.sh metricas` para gerar o painel local ou
 | `CLAUDE.md` e `.claude/settings.json` | O primeiro importa `@AGENTS.md`. O segundo configura os hooks e permissões do Claude Code. Veja a [referência do Claude Code](clientes/claude-code.md). |
 
 Neste repositório, `.agents/hooks.json` corresponde ao Antigravity. A distribuição
-integra Codex e Claude Code.
+integra Codex, Claude Code e Kiro.
 
 Depois de resolver as pendências, confira os arquivos instalados para o cliente
 em uso. Exemplo para Codex, na raiz do projeto:
@@ -117,6 +120,6 @@ em uso. Exemplo para Codex, na raiz do projeto:
 node brain/skills/brain-setup/scripts/instalar.cjs --project-root "$PWD" --verificar-integracao codex
 ```
 
-Use `claude` para o Claude Code. O comando consulta a referência instalada na origem e verifica a estrutura sem
+Use `claude` para o Claude Code e `kiro` para o Kiro. O comando consulta a referência instalada na origem e verifica a estrutura sem
 gravar arquivos no projeto. Revise o sentido das instruções de `AGENTS.md` e verifique o disparo
 dos hooks em uma sessão do cliente após a aprovação de confiança aplicável.

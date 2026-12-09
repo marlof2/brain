@@ -6,7 +6,7 @@ description: Atualiza uma instalação existente do Brain a partir do Git oficia
 # Atualizar o Brain
 
 Confira a raiz Git, o diff local e `brain/.distribuicao.json`. Ele guarda
-a origem, a referência acompanhada e o commit instalado.
+a origem, a referência acompanhada, o commit instalado e os clientes escolhidos.
 
 Na raiz do projeto, gere a prévia:
 
@@ -34,7 +34,9 @@ versão base com a adaptação guardada no Git e reaplique-a depois de revisar o
 diff. Para integrações, mescle entradas e manifests conforme as referências
 do [brain-setup](../brain-setup/references/instalacao.md#instruções-skills-e-hooks).
 
-Com a atualização autorizada, repita o comando com `--aplicar`. Se precisar
+Com a atualização autorizada, repita o comando com `--aplicar`. A atualização
+propaga as integrações já selecionadas. Use `brain-setup --client NOME` para
+adicionar outro cliente. Se precisar
 fixar a revisão conferida, use o commit exibido em `--ref`. O comando preserva
 `brain/Projeto/`, as instruções e os manifests locais. Os modelos atualizados
 ficam em `brain/integracoes/`. Quando o diagnóstico apontar diferenças em

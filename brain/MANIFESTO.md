@@ -1,5 +1,5 @@
 ---
-versao_nucleo: 2.4.0
+versao_nucleo: 2.5.0
 ---
 
 # Distribuição do Brain

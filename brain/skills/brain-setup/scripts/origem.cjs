@@ -7,6 +7,7 @@ const os = require('node:os')
 const path = require('node:path')
 
 const LOCK = 'brain/.distribuicao.json'
+const CLIENTS = ['codex', 'claude', 'kiro']
 const INTEGRATIONS = 'brain/integracoes/'
 const MANIFESTS = ['.claude/settings.json', '.codex/hooks.json']
 const SKILLS = 'brain/skills/'
@@ -17,6 +18,7 @@ const VERSION = /^(versao_nucleo:[ \t]*)"?([0-9]+\.[0-9]+\.[0-9]+)"?[ \t]*$/m
 
 function nativeFile(file) {
   return MANIFESTS.includes(file) ||
+    /^\.kiro\/(?:hooks\/brain\.json|steering\/brain\.md)$/.test(file) ||
     /^\.claude\/(agents|rules|workflows)\/brain-[\w-]+\.(md|js)$/.test(file) ||
     /^\.codex\/agents\/(executor|leitor|revisor)\.toml$/.test(file)
 }
@@ -31,7 +33,8 @@ function managed(file, legacy = false) {
   if (OLD_FILES.has(file)) return legacy
   if (/^\.agents\/skills\/brain-[\w-]+\//.test(file)) return legacy
   if (file.startsWith(INTEGRATIONS)) return nativeFile('.' + file.slice(INTEGRATIONS.length))
-  if (file.startsWith('.')) return legacy && nativeFile(file) && !MANIFESTS.includes(file)
+  if (file.startsWith('.')) return legacy && (nativeFile(file) && !MANIFESTS.includes(file) ||
+    /^\.kiro\/skills\/brain-[\w-]+\/SKILL\.md$/.test(file))
   return file === 'brain/brain.sh' || /^brain\/Nucleo\//.test(file) ||
     /^brain\/_bin\/.*\.cjs$/.test(file) || /^brain\/skills\/brain-[\w-]+\//.test(file)
 }
@@ -83,7 +86,8 @@ function snapshot(repository, ref, { legacy = false } = {}) {
       if (!/^100(?:644|755) blob /.test(entry)) throw new Error('Esperado arquivo regular na origem: ' + file)
       paths.push(file)
     }
-    const configPaths = oldIntegration ? MANIFESTS : MANIFESTS.map(templatePath)
+    const kiro = ['.kiro/hooks/brain.json', '.kiro/steering/brain.md']
+    const configPaths = oldIntegration ? MANIFESTS : [...MANIFESTS, ...(legacy ? [] : kiro)].map(templatePath)
     for (const file of [...configPaths, 'brain/brain.sh', 'brain/_bin/comandos/manter.cjs',
       skillRoot + setup, skillRoot + 'brain-setup/references/entrada-agentes.md',
       ...(legacy ? [] : [SKILLS + 'brain-setup/scripts/instalar.cjs', SKILLS + 'brain-setup/scripts/origem.cjs',
@@ -109,8 +113,24 @@ function hash(content) {
   return createHash('sha256').update(content).digest('hex')
 }
 
-function receipt(origin, ref, { commit, version, files }) {
-  return { formato: 1, origem: origin, ref, commit, versao: version,
+function selected(snapshot, clients) {
+  const files = new Map([...snapshot.files].filter(([file]) =>
+    !file.startsWith('.') || clients.some(client => file.startsWith('.' + client + '/'))))
+  if (clients.includes('kiro')) {
+    for (const [file, content] of [...files]) {
+      const skill = file.match(/^brain\/skills\/(brain-[\w-]+)\/SKILL\.md$/)?.[1]
+      if (!skill) continue
+      const header = content.toString().match(/^---\r?\n[\s\S]*?\r?\n---\r?\n/)?.[0]
+      if (!header) throw new Error('Metadados ausentes na skill ' + file)
+      files.set('.kiro/skills/' + skill + '/SKILL.md', Buffer.from(header +
+        '\nLeia o procedimento oficial em `' + file + '` e siga as instruções de lá.\n'))
+    }
+  }
+  return { ...snapshot, files, clients }
+}
+
+function receipt(origin, ref, { commit, version, files, clients }) {
+  return { formato: 1, origem: origin, ref, commit, versao: version, ...(clients ? { clientes: clients } : {}),
     arquivos: Object.fromEntries([...files].filter(([file]) => !MANIFESTS.includes(file))
       .map(([file, content]) => [file, hash(content)])) }
 }
@@ -136,6 +156,8 @@ function readReceipt(root) {
   if (record?.formato !== 1 || !/^[a-f0-9]{40,64}$/.test(record.commit) ||
       !/^\d+\.\d+\.\d+$/.test(record.versao) ||
       typeof record.origem !== 'string' || typeof record.ref !== 'string' ||
+      (record.clientes !== undefined && (!Array.isArray(record.clientes) ||
+        record.clientes.some(client => !CLIENTS.includes(client)))) ||
       !record.arquivos || Array.isArray(record.arquivos) || typeof record.arquivos !== 'object' ||
       Object.entries(record.arquivos).some(([file, digest]) => !managed(file, true) || !/^[a-f0-9]{64}$/.test(digest))) {
     throw new Error('Registro de distribuição inválido: ' + LOCK)
@@ -143,4 +165,4 @@ function readReceipt(root) {
   return record
 }
 
-module.exports = { LOCK, MANIFESTS, SKILLS, LEGACY_SKILLS, VERSION, managed, templatePath, source, snapshot, hash, receipt, localFile, readReceipt }
+module.exports = { LOCK, MANIFESTS, CLIENTS, selected, SKILLS, LEGACY_SKILLS, VERSION, managed, templatePath, source, snapshot, hash, receipt, localFile, readReceipt }

@@ -89,7 +89,7 @@ test('instalação preserva instruções e executa os hooks do Claude e do Codex
   fs.mkdirSync(path.dirname(codexFile))
   fs.writeFileSync(codexFile, codexExisting)
 
-  const output = passed(run(target, process.execPath, installArgs(path.join(standalone, 'scripts/instalar.cjs'), target)))
+  const output = passed(run(target, process.execPath, [...installArgs(path.join(standalone, 'scripts/instalar.cjs'), target), '--client', 'codex']))
   assert.match(output, /Mesclar pela referência do cliente: AGENTS\.md — incluir brain\/INDICE\.md/)
   assert.match(output, /Mesclar pela referência do cliente: \.codex\/hooks\.json — UserPromptSubmit ausente ou divergente, Stop ausente ou divergente/)
   assert.equal(fs.readFileSync(path.join(target, 'AGENTS.md'), 'utf8'), entry)
@@ -111,6 +111,8 @@ test('instalação preserva instruções e executa os hooks do Claude e do Codex
   codexTemplate.hooks.Stop.unshift(localHook)
   fs.writeFileSync(codexFile, JSON.stringify(codexTemplate))
   passed(diagnose('codex'))
+  assert.equal(fs.existsSync(path.join(target, '.claude')), false)
+  passed(run(target, process.execPath, [installer, '--project-root', target, '--client', 'claude']))
   passed(diagnose('claude'))
   const metricsReport = 'brain/Projeto/Registros/metricas.html'
   const metricsTemp = 'brain/Projeto/Registros/.metricas-1-teste.tmp'
@@ -198,7 +200,7 @@ test('atualização consulta outra revisão, detecta conflitos e preserva conhec
   gitFixture(next, 'add', '-A')
   gitFixture(next, 'commit', '-qm', 'Revisão nova')
 
-  passed(run(target, process.execPath, installArgs(installer, target)))
+  passed(run(target, process.execPath, [...installArgs(installer, target), '--client', 'codex']))
   const read = file => fs.readFileSync(path.join(target, file), 'utf8')
   const baseSkill = read(skill)
   assert.equal(fs.existsSync(path.join(target, '.agents')), false)
@@ -237,12 +239,14 @@ test('migração move skills oficiais e preserva as skills da equipe', { skip: s
   gitFixture(temporary, 'clone', '--quiet', fixtureSource(), oldOrigin)
   fs.mkdirSync(path.join(oldOrigin, '.agents'))
   gitFixture(oldOrigin, 'mv', 'brain/skills', '.agents/skills')
-  for (const client of ['claude','codex']) {
+  for (const client of ['claude', 'codex']) {
     gitFixture(oldOrigin, 'mv', 'brain/integracoes/' + client, '.' + client)
   }
+  gitFixture(oldOrigin, 'rm', '-r', 'brain/integracoes/kiro')
   gitFixture(oldOrigin, 'commit', '-qm', 'Layout anterior')
   gitFixture(temporary, 'init', '--quiet', target)
-  passed(run(target, process.execPath, installArgs(installer, target)))
+  passed(run(target, process.execPath, [...installArgs(installer, target), '--client', 'codex']))
+  passed(run(target, process.execPath, [installer, '--project-root', target, '--client', 'claude']))
 
   fs.mkdirSync(path.join(target, '.agents'))
   fs.renameSync(path.join(target, 'brain/skills'), path.join(target, '.agents/skills'))
@@ -280,6 +284,33 @@ test('migração move skills oficiais e preserva as skills da equipe', { skip: s
   assert.ok(fs.statSync(path.join(official, 'SKILL.md')).isFile())
   assert.equal(fs.readFileSync(path.join(localAlias, 'SKILL.md'), 'utf8'), 'Skill do projeto.\n')
   assert.deepEqual(fs.readFileSync(prd), before)
+})
+
+test('setup base não cria integrações e Kiro é acrescentado por escolha', { skip: skipInstall }, t => {
+  const target = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-kiro-'))
+  t.after(() => fs.rmSync(target, { recursive: true, force: true }))
+  gitFixture(target, 'init', '--quiet')
+  const args = [installer, '--project-root', target]
+  passed(run(target, process.execPath, [...args, '--source', fixtureSource()]))
+  for (const name of ['.codex', '.claude', '.kiro', 'CLAUDE.md']) {
+    assert.equal(fs.existsSync(path.join(target, name)), false, name)
+  }
+  passed(run(target, process.execPath, [...args, '--atualizar', '--aplicar']))
+  assert.equal(fs.existsSync(path.join(target, '.kiro')), false)
+  passed(run(target, process.execPath, [...args, '--client', 'kiro']))
+  passed(run(target, process.execPath, [...args, '--verificar-integracao', 'kiro']))
+  assert.match(fs.readFileSync(path.join(target, '.kiro/skills/brain-init/SKILL.md'), 'utf8'),
+    /brain\/skills\/brain-init\/SKILL.md/)
+  const hooks = JSON.parse(fs.readFileSync(path.join(target, '.kiro/hooks/brain.json'), 'utf8'))
+  assert.equal(hooks.version, 'v1')
+  assert.deepEqual(hooks.hooks.map(hook => hook.trigger), ['SessionStart', 'Stop'])
+  for (const hook of hooks.hooks) {
+    const output = passed(run(target, 'sh', ['-c', hook.action.command], { input: '{}' }))
+    assert.ok(output.length > 0)
+  }
+  assert.match(passed(run(target, process.execPath, [...args, '--atualizar'])), /Nenhuma atualização pendente/)
+  assert.equal(fs.existsSync(path.join(target, '.codex')), false)
+  assert.equal(fs.existsSync(path.join(target, '.claude')), false)
 })
 
 test('preparar recompõe arquivos básicos e mantém o conhecimento do projeto', { skip: skipInstall }, t => {
@@ -320,7 +351,7 @@ test('projeto instalado roda o harness e mantém destinos de domínio verificáv
   const target = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-novo-'))
   t.after(() => fs.rmSync(target, { recursive: true, force: true }))
   passed(run(target, 'git', ['init', '--quiet']))
-  passed(run(target, process.execPath, [...installArgs(installer, target), '--name', 'Novo']))
+  passed(run(target, process.execPath, [...installArgs(installer, target), '--name', 'Novo', '--client', 'codex']))
   passed(run(target, process.execPath, [installer, '--project-root', target, '--verificar-integracao', 'codex']))
   const env = { ...process.env, BRAIN_HARNESS_ANINHADO: '1' }
   delete env.NODE_TEST_CONTEXT

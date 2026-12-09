@@ -6,9 +6,9 @@ const childProcess = require('node:child_process')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
-const { LOCK, MANIFESTS, SKILLS, LEGACY_SKILLS, VERSION, source, snapshot, hash, receipt, localFile, readReceipt } = require('./origem.cjs')
+const { LOCK, MANIFESTS, CLIENTS, selected, SKILLS, LEGACY_SKILLS, VERSION, source, snapshot, hash, receipt, localFile, readReceipt } = require('./origem.cjs')
 
-const VALUE_OPTIONS = new Set(['project-root', 'name', 'verificar-integracao', 'source', 'ref', 'base-ref', 'base-source'])
+const VALUE_OPTIONS = new Set(['project-root', 'name', 'verificar-integracao', 'source', 'ref', 'base-ref', 'base-source', 'client'])
 const DEFAULT_SOURCE = 'https://github.com/marlof2/brain.git'
 const FLAGS = new Set(['atualizar', 'aplicar'])
 
@@ -17,8 +17,8 @@ function usage() {
     'Uso: node instalar.cjs --project-root CAMINHO [--source REPOSITORIO] [--ref REF] [--name NOME]',
     '',
     'Instala brain/ limpo; recusa um brain/ existente (use a skill brain-setup).',
-    'Integrações: Claude Code e Codex. --name assume o nome da pasta do projeto.',
-    'Use --verificar-integracao codex|claude para conferir um destino sem escrever.',
+    'Sem --client, instala a base. Use --client codex|claude|kiro para configurar um cliente.',
+    'Use --verificar-integracao codex|claude|kiro para conferir um destino sem escrever.',
     '--atualizar prevê as mudanças. Some --aplicar para executar.',
     'Uma instalação legada requer --base-ref REF e, se necessário, --base-source REPOSITORIO.',
   ].join('\n')
@@ -45,12 +45,14 @@ function parseArgs(argv) {
     options[key.replaceAll('-', '_')] = value
   }
   if (!options.project_root) throw new Error('--project-root é obrigatório')
-  if (options.verificar_integracao !== undefined && !['codex', 'claude'].includes(options.verificar_integracao)) {
-    throw new Error('--verificar-integracao aceita codex ou claude')
+  for (const option of ['client', 'verificar_integracao']) {
+    if (options[option] !== undefined && !CLIENTS.includes(options[option])) {
+      throw new Error('--' + option.replaceAll('_', '-') + ' aceita ' + CLIENTS.join(', '))
+    }
   }
   if ((options.aplicar || options.base_ref || options.base_source) && !options.atualizar ||
       options.base_source && !options.base_ref ||
-      options.atualizar && options.verificar_integracao) throw new Error('Opções incompatíveis.')
+      options.atualizar && options.verificar_integracao || options.client && (options.atualizar || options.verificar_integracao)) throw new Error('Opções incompatíveis.')
   return options
 }
 
@@ -141,6 +143,15 @@ function entryIssues(root, file, reference) {
     return ['esperado arquivo regular dentro do repositório']
   }
   const content = fs.readFileSync(target, 'utf8')
+  if (file === '.kiro/hooks/brain.json') {
+    let config
+    try { config = JSON.parse(content) } catch { return ['JSON inválido'] }
+    if (config?.version !== 'v1' || !Array.isArray(config.hooks)) return ['esperado manifesto de hooks v1']
+    return JSON.parse(reference).hooks.filter(expected => !config.hooks.some(hook =>
+      hook?.trigger === expected.trigger && hook.enabled !== false &&
+      hook.action?.type === 'command' && hook.action.command === expected.action.command))
+      .map(hook => hook.trigger + ' ausente, desativado ou divergente')
+  }
   if (file.endsWith('.json')) return manifestIssues(content, reference)
   const prose = content.replace(/<!--[\s\S]*?-->/g, '').replace(/%20/gi, ' ')
   if (file === 'CLAUDE.md') return /^\s*@(?:\.\/)?AGENTS\.md[ \t]*$/m.test(prose) ? [] : ['importar @AGENTS.md']
@@ -153,13 +164,13 @@ function findSkills(files, prefix) {
 }
 
 function verifyIntegration(root, client, files) {
-  const manifest = client === 'codex' ? '.codex/hooks.json' : '.claude/settings.json'
-  const entries = client === 'codex' ? ['AGENTS.md', manifest] : ['AGENTS.md', 'CLAUDE.md', manifest]
+  const manifests = client === 'kiro' ? ['.kiro/hooks/brain.json']
+    : MANIFESTS.filter(file => file.startsWith('.' + client + '/'))
+  const entries = ['AGENTS.md', ...(client === 'claude' ? ['CLAUDE.md'] : []), ...manifests]
   const issues = entries.flatMap(file => entryIssues(root, file, files.get(file))
     .map(issue => file + ' — ' + issue))
-  const native = client === 'codex' ? /^\.codex\/agents\// : /^\.claude\/(?:agents|rules|workflows)\//
-  const required = ['brain/brain.sh', ...[...files.keys()].filter(file => file.startsWith(SKILLS)),
-    ...[...files.keys()].filter(file => native.test(file))]
+  const required = ['brain/brain.sh', ...[...files.keys()].filter(file =>
+    file.startsWith(SKILLS) || file.startsWith('.' + client + '/') && !manifests.includes(file))]
   for (const file of required) {
     const target = path.join(root, file)
     if (!fs.existsSync(target) || !fs.statSync(target).isFile()) issues.push(file + ' — ausente ou inacessível')
@@ -249,8 +260,9 @@ function applyClaudeLinks(plan) {
 function integrate(root, name, files, preserved, toMerge) {
   const checks = [
     ['AGENTS.md', agentEntry(name, files)],
-    ['CLAUDE.md', '@AGENTS.md\n'],
-    ...MANIFESTS.map(file => [file, files.get(file)]),
+    ...(files.has('.claude/settings.json') ? [['CLAUDE.md', '@AGENTS.md\n']] : []),
+    ...[...MANIFESTS, '.kiro/hooks/brain.json'].filter(file => files.has(file))
+      .map(file => [file, files.get(file)]),
   ]
   for (const [file, content] of checks) {
     const target = path.join(root, file)
@@ -284,16 +296,25 @@ function install(root, vault, name, { files, version }, record) {
     throw error
   }
 
+  configure(root, name, files)
+  writeNew(path.join(root, LOCK), record)
+  process.stdout.write('Brain instalado em: ' + vault + ' (Núcleo ' + version + ')\n')
+}
+
+function configure(root, name, files) {
   const preserved = new Set()
   const toMerge = []
   integrate(root, name, files, preserved, toMerge)
   for (const [file, content] of files) {
-    if (file.startsWith('.') && !MANIFESTS.includes(file)) writeAdapterIfMissing(root, file, content, preserved)
+    if (file.startsWith('.') && !MANIFESTS.includes(file) && file !== '.kiro/hooks/brain.json') writeAdapterIfMissing(root, file, content, preserved)
   }
-  applyClaudeLinks(claudeLinkPlan(root, files))
-  writeNew(path.join(root, LOCK), record)
-  process.stdout.write('Brain instalado em: ' + vault + ' (Núcleo ' + version + ')\n')
+  if (files.has('.claude/settings.json')) applyClaudeLinks(claudeLinkPlan(root, files))
   report(preserved, toMerge)
+}
+
+function configuredClients(record) {
+  return record?.clientes ?? CLIENTS.filter(client => Object.keys(record?.arquivos ?? {})
+    .some(file => file.startsWith('.' + client + '/')))
 }
 
 function legacyReceipt(origin, options) {
@@ -353,11 +374,11 @@ function update(root, next, base, expected, json, apply) {
   if (saved?.toString() !== json) changes.push({ file: LOCK, local: saved, content: json })
   if (conflicts.length) throw new Error('Alterações locais exigem mesclagem antes de atualizar:\n' + conflicts.join('\n'))
 
-  const links = claudeLinkPlan(root, next.files, Object.keys(base.arquivos))
+  const links = next.clients.includes('claude') ? claudeLinkPlan(root, next.files, Object.keys(base.arquivos)) : []
   for (const { file, target } of links) {
     console.log((target ? 'Apontar atalho: ' : 'Remover atalho: ') + path.relative(root, file))
   }
-  for (const file of MANIFESTS) {
+  for (const file of [...MANIFESTS, '.kiro/hooks/brain.json'].filter(file => next.files.has(file))) {
     const issues = entryIssues(root, file, next.files.get(file))
     if (issues.length) console.log('Revisar integração: ' + file + ' — ' + issues.join(', '))
   }
@@ -409,7 +430,7 @@ function main() {
   }
   const vault = path.join(root, 'brain')
   const existing = fs.lstatSync(vault, { throwIfNoEntry: false })
-  if (!options.atualizar && !options.verificar_integracao && existing) {
+  if (!options.atualizar && !options.verificar_integracao && !options.client && existing) {
     throw new Error('Já existe brain/. Use brain-setup para diagnóstico e brain-update para atualizar.')
   }
   const current = readReceipt(root)
@@ -418,23 +439,38 @@ function main() {
   const name = options.name || path.basename(root)
   if (options.verificar_integracao) {
     const checkedRef = !options.source && !options.ref && current ? current.commit : ref
-    verifyIntegration(root, options.verificar_integracao, snapshot(origin, checkedRef).files)
+    const { files } = selected(snapshot(origin, checkedRef, { legacy: true }), [options.verificar_integracao])
+    if (!files.has('.' + options.verificar_integracao + (options.verificar_integracao === 'kiro' ? '/hooks/brain.json' :
+      options.verificar_integracao === 'codex' ? '/hooks.json' : '/settings.json'))) {
+      throw new Error('A revisão selecionada não inclui a integração solicitada.')
+    }
+    verifyIntegration(root, options.verificar_integracao, files)
     return
   }
   if (options.atualizar && !existing?.isDirectory()) throw new Error('Brain ausente. Use brain-setup.')
-  const next = snapshot(origin, ref)
+  const adding = existing && options.client
+  if (adding && (!current || options.source || options.ref)) {
+    throw new Error('Para configurar um cliente, use a base registrada. Atualize instalações antigas antes.')
+  }
+  const base = options.atualizar ? current || legacyReceipt(origin, options) : current
+  const previousClients = configuredClients(base)
+  const clients = adding ? CLIENTS.filter(client => previousClients.includes(client) || client === options.client)
+    : options.atualizar ? previousClients : options.client ? [options.client] : []
+  const upstream = snapshot(origin, adding ? current.commit : ref)
+  const next = selected(upstream, clients)
   const nextReceipt = receipt(origin, ref, next)
   const json = JSON.stringify(nextReceipt, null, 2) + '\n'
   const lockDir = path.join(git(root, ['rev-parse', '--absolute-git-dir']).stdout.trim(), 'brain-distribuicao.lock')
   const apply = !options.atualizar || options.aplicar
   if (apply) fs.mkdirSync(lockDir)
   try {
+    if (JSON.stringify(readReceipt(root)) !== JSON.stringify(current)) throw new Error('O Brain mudou durante a consulta. Repita.')
     if (options.atualizar) {
-      const latest = readReceipt(root)
-      if (JSON.stringify(latest) !== JSON.stringify(current)) throw new Error('O Brain mudou durante a consulta. Repita.')
-      if (latest && options.base_ref) throw new Error('--base-ref só se aplica a instalações legadas.')
-      const base = latest || legacyReceipt(origin, options)
+      if (current && options.base_ref) throw new Error('--base-ref só se aplica a instalações legadas.')
       update(root, next, base, nextReceipt, json, options.aplicar)
+    } else if (adding) {
+      configure(root, name, selected(upstream, [options.client]).files)
+      if (JSON.stringify(nextReceipt) !== JSON.stringify(current)) replaceFile(root, LOCK, json, 0o644)
     } else install(root, vault, name, next, json)
   } finally {
     if (apply) fs.rmdirSync(lockDir)

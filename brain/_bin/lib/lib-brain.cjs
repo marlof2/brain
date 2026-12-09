@@ -214,7 +214,7 @@ function tagsGenericas(notes) {
 // Estado do trabalho aberto que exige ação dos agentes antes de encerrar.
 // A assinatura cobre caminhos e conteúdo do Brain, da infraestrutura nativa e
 // das fontes monitoradas; derivados regenerados por `finalizar` ficam de fora.
-const INFRA_PATH = /^(brain\/(?:_bin|skills|integracoes)\/|brain\/brain\.sh$|brain\/Projeto\/[^/]+\.test\.cjs$|\.claude\/|\.codex\/|\.devin\/|\.agents\/|AGENTS\.md$|CLAUDE\.md$)/
+const INFRA_PATH = /^(brain\/(?:_bin|skills|integracoes)\/|brain\/brain\.sh$|brain\/Projeto\/[^/]+\.test\.cjs$|\.claude\/|\.codex\/|\.kiro\/|\.devin\/|\.agents\/|AGENTS\.md$|CLAUDE\.md$)/
 const DERIVED_PATHS = new Set(['brain/INDICE.md', 'brain/Projeto/Registros/Pendencias.md', 'brain/Projeto/_Inventário do Projeto.md'])
 const SECRET_PATH = /(^|\/)\.env(?:\.|$)|\.(pem|key)$/i
 

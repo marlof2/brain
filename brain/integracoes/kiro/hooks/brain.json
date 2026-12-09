@@ -1,0 +1,22 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Brain: entrada da sessão",
+      "trigger": "SessionStart",
+      "action": {
+        "type": "command",
+        "command": "printf '%s\\n' 'Brain: consulte AGENTS.md e brain/INDICE.md. Leia a skill pertinente em brain/skills/.'"
+      }
+    },
+    {
+      "name": "Brain: conferir documentação",
+      "trigger": "Stop",
+      "action": {
+        "type": "command",
+        "command": "sh brain/brain.sh conferir || printf '%s\\n' 'Brain: revise o diagnóstico e execute finalizar quando aplicável.'"
+      },
+      "timeout": 15
+    }
+  ]
+}
