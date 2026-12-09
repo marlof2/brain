@@ -1,21 +1,26 @@
 # Brain
 
-Esta é a origem oficial da base compartilhada do Brain no GitLab da empresa.
-As skills oficiais ficam em [`brain/skills/`](brain/skills/) e os modelos de
-Codex, Claude Code e Kiro em [`brain/integracoes/`](brain/integracoes/). Cada projeto
-versiona o próprio conhecimento em `brain/Projeto/`.
+O Brain dá ao agente de IA um ponto de partida para trabalhar no seu projeto.
+Ele reúne instruções, skills e verificações para consultar regras de negócio,
+escrever especificações e manter a documentação junto com o código.
 
-## Primeiro uso no seu projeto
+A base oficial fica no [GitLab da empresa](https://gitlab.saude.ba.gov.br/ndia/brain).
+Cada projeto mantém seu próprio conhecimento em `brain/Projeto/`.
 
-Abra o repositório de destino com seu agente de IA e envie este pedido:
+## Instalar em um projeto
 
-> Instale o Brain neste repositório a partir de
-> https://gitlab.saude.ba.gov.br/ndia/brain e configure para o Kiro. Leia este README,
-> siga a skill brain-setup e preserve as configurações e skills do projeto.
-> Na instalação, pergunte se quero usar Obsidian e confira a integração escolhida.
+Abra o repositório do projeto no seu agente de IA e envie:
 
-Você precisa de um repositório Git já inicializado, Git, shell POSIX e
-Node.js 20 ou superior. Para instalar manualmente, execute da raiz do projeto:
+> Instale o Brain neste projeto a partir de https://gitlab.saude.ba.gov.br/ndia/brain.
+> Siga o README e a skill brain-setup. Pergunte qual cliente de IA quero
+> configurar e se quero usar Obsidian. Preserve as configurações do projeto.
+
+O ambiente precisa de Git, shell POSIX, Node.js 20 ou superior e acesso SSH ao
+repositório oficial. A instalação acontece na raiz Git do projeto de destino.
+
+### Instalação manual
+
+Da raiz do projeto, execute:
 
 ```sh
 brain_source=$(mktemp -d)
@@ -24,92 +29,62 @@ git clone git@gitlab.saude.ba.gov.br:ndia/brain.git "$brain_source" &&
     --project-root "$PWD" --client kiro
 ```
 
-O instalador usa o GitLab da empresa por padrão. Use uma conta com acesso ao
-projeto e uma chave SSH cadastrada no GitLab. Para uma versão escolhida pela
-equipe, faça checkout da tag ou do commit no clone e passe a mesma referência
-em `--ref`. Depois, siga [brain-setup](brain/skills/brain-setup/SKILL.md) para
-conferir os hooks e mesclar instruções ou configurações preexistentes. Use
-`--verificar-integracao` com `codex`, `claude` ou `kiro` com o
-instalador local para conferir os arquivos do cliente.
+| Escolha | Como usar |
+| --- | --- |
+| Cliente de IA | Use `--client kiro`, `--client codex` ou `--client claude`. Omita a opção para instalar só a base. |
+| Obsidian | Responda à pergunta do terminal. Em execução não interativa, informe `--obsidian sim` ou `--obsidian nao`. |
+| Revisão | O padrão é a branch padrão da origem. Para uma tag ou commit, faça checkout dessa revisão no clone e informe a mesma referência em `--ref`. |
 
-Sem `--client`, o setup instala a base, incluindo as skills em
-`brain/skills/`, os modelos em `brain/integracoes/` e a estrutura
-`brain/Projeto/`. Escolha `--client kiro`, `--client codex` ou
-`--client claude` para configurar apenas aquele cliente. Se já tiver
-a base, execute o instalador local com `--client NOME` para acrescentar uma
-integração. Quando uma configuração já existe, o setup preserva o arquivo e
-indica o que revisar e mesclar.
+O setup cria `brain/`, prepara a estrutura inicial de `brain/Projeto/` e
+configura o cliente escolhido. Em arquivos de configuração existentes, ele
+indica os pontos a revisar e mesclar. Se quiser acrescentar um cliente depois,
+execute o instalador do próprio projeto com `--client NOME`. Consulte a
+[skill brain-setup](brain/skills/brain-setup/SKILL.md) para conferir a integração.
 
-O Kiro recebe hooks, steering e entradas nativas de skills em `.kiro/`.
-As entradas apontam para os procedimentos oficiais em `brain/skills/`.
-Consulte a [referência do Kiro](brain/skills/brain-setup/references/clientes/kiro.md).
-O Codex lê o `SKILL.md` indicado pelo `AGENTS.md`.
-O Claude Code pode usar os atalhos em `.claude/skills/` ou ler a skill direto
-do Brain. Para preencher as notas de Produto, Domínio, Especificações e outras
-áreas, use [brain-init](brain/skills/brain-init/SKILL.md). Em projetos grandes,
-comece pelos módulos mais críticos.
+Com Obsidian, abra `brain/` como vault. As notas usam os mesmos links Markdown
+relativos nas duas opções. Também é possível preparar o Obsidian depois com
+`--obsidian sim`. [Detalhes da configuração](brain/skills/brain-setup/references/instalacao.md#obsidian-opcional)
 
-## Obsidian opcional
+## Começar a usar
 
-O setup pergunta se você quer usar o Brain no Obsidian. Em uma instalação
-feita por agente, diga se prefere usar o aplicativo ou trabalhar com Markdown.
-O agente passa `--obsidian sim` ou `--obsidian nao` quando executa o instalador
-sem um terminal interativo.
+O `AGENTS.md` do projeto indica o índice do Brain e o caminho das skills. Peça
+ao agente o procedimento que corresponde à tarefa.
 
-- Com a opção positiva, abra `brain/` como vault. O instalador cria
-  `brain/.obsidian/` com preferências iniciais para links Markdown relativos
-  e para a pasta de modelos `Nucleo/_Templates`.
-- A outra opção mantém as mesmas notas em Markdown e não cria a configuração
-  do Obsidian.
+| Tarefa | Skill |
+| --- | --- |
+| Preencher as notas iniciais a partir do código e da documentação | [`brain-init`](brain/skills/brain-init/SKILL.md) |
+| Especificar uma funcionalidade antes de implementar | [`brain-especificar`](brain/skills/brain-especificar/SKILL.md) |
+| Investigar ou executar uma mudança de engenharia | [`brain-fluxo`](brain/skills/brain-fluxo/SKILL.md) |
+| Revisar se as notas ainda refletem o projeto | [`brain-audit`](brain/skills/brain-audit/SKILL.md) |
 
-Para ativar depois, execute o instalador local com `--obsidian sim`. As
-preferências existentes são preservadas. Veja a
-[referência de instalação](brain/skills/brain-setup/references/instalacao.md#obsidian-opcional).
+Em projetos grandes, use `brain-init` por etapas. Comece pelos módulos mais
+críticos e amplie a documentação conforme a equipe revisa o que foi mapeado.
 
-## Atualizar e migrar
+## Atualizar a base
 
-A atualização mantém os clientes já escolhidos. Siga
-[brain-update](brain/skills/brain-update/SKILL.md). Na raiz do projeto,
-rode a prévia, confira a revisão e aplique quando estiver tudo certo:
+Na raiz de um projeto com o Brain instalado, peça ao agente para executar
+[`brain-update`](brain/skills/brain-update/SKILL.md). Para rodar manualmente:
 
 ```sh
 node brain/skills/brain-setup/scripts/instalar.cjs --project-root "$PWD" --atualizar
+# Depois de revisar a prévia
 node brain/skills/brain-setup/scripts/instalar.cjs --project-root "$PWD" --atualizar --aplicar
 ```
 
-### Migrar uma instalação que ainda aponta para o GitHub
+A atualização consulta a referência registrada no projeto, preserva as notas
+de `brain/Projeto/` e mantém os clientes já escolhidos. Se um arquivo compartilhado
+também foi alterado localmente, o instalador sinaliza o conflito antes de
+aplicar. Versione os arquivos instalados junto com `brain/.distribuicao.json`
+para que a equipe receba a mesma base pelo Git do projeto.
 
-Na raiz do projeto, indique o GitLab na prévia. Use `--ref HEAD` para seguir a
-branch padrão do GitLab, ou selecione a tag ou o commit da sua equipe:
+## O que fica em cada lugar
 
-```sh
-node brain/skills/brain-setup/scripts/instalar.cjs --project-root "$PWD" \
-  --atualizar --source git@gitlab.saude.ba.gov.br:ndia/brain.git --ref HEAD
-```
+| Caminho | Conteúdo |
+| --- | --- |
+| [`brain/Nucleo/`](brain/Nucleo/) | Princípios, métodos, padrões e modelos reutilizáveis |
+| [`brain/skills/`](brain/skills/) | Procedimentos oficiais usados pelos agentes |
+| [`brain/integracoes/`](brain/integracoes/) | Modelos acessados pelo setup para configurar os clientes e o Obsidian |
+| `brain/Projeto/` | Produto, domínios, especificações, design técnico, decisões e registros do projeto de destino |
 
-Após revisar, repita com `--aplicar`. O registro `brain/.distribuicao.json`
-passa a apontar para o GitLab e as próximas atualizações usam essa origem.
-
-Para migrar a versão 2.3.0 ou anterior, use o instalador de um
-clone novo da origem. A versão anterior busca as integrações nos caminhos
-antigos. Na raiz do projeto, rode:
-
-```sh
-brain_source=$(mktemp -d)
-git clone git@gitlab.saude.ba.gov.br:ndia/brain.git "$brain_source" &&
-  node "$brain_source/brain/skills/brain-setup/scripts/instalar.cjs" \
-    --project-root "$PWD" --atualizar \
-    --source git@gitlab.saude.ba.gov.br:ndia/brain.git --ref HEAD
-```
-
-Revise a prévia e repita a chamada ao Node com `--aplicar`. Se a instalação
-ainda não tiver `brain/.distribuicao.json`, informe também `--base-ref` e,
-quando necessário, `--base-source` da distribuição anterior. Após a migração, inclua no `AGENTS.md` a orientação para ler
-`brain/skills/<nome>/SKILL.md`. A atualização preserva `brain/Projeto/` e as
-skills próprias da equipe. A atualização traz também os modelos de integração
-e indica diferenças que precisem de mesclagem nos manifestos locais.
-
-A equipe pode versionar a instalação e suas atualizações no Git do projeto.
-Quem clonar esse projeto recebe a versão já escolhida. Para manter a base
-compartilhada, faça as mudanças na origem e valide a nova revisão instalando
-em um projeto Git temporário e executando `./brain/brain.sh harness`.
+Melhorias compartilhadas entram neste repositório. Valide uma nova revisão
+instalando-a em um projeto Git temporário e executando `./brain/brain.sh harness`.

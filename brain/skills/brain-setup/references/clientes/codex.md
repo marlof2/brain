@@ -1,6 +1,8 @@
 # Codex
 
-Versão de referência: Codex CLI 0.167.0 (29/11/2026). O contrato de `UserPromptSubmit` sobre modelo e esforço também foi conferido no [código do Codex CLI 0.174.0](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/hooks/src/events/user_prompt_submit.rs) em 09/12/2026. Documentação:
+Versão de referência: Codex CLI 0.167.0 (29/11/2026). A conferência do
+contrato do evento `UserPromptSubmit` sobre modelo e esforço também abrangeu
+o código da versão 0.174.0 em 09/12/2026. Documentação:
 [customização](https://learn.chatgpt.com/docs/customization/overview),
 [hooks](https://learn.chatgpt.com/docs/hooks),
 [subagentes](https://learn.chatgpt.com/docs/agent-configuration/subagents).
