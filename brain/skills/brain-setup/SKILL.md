@@ -57,9 +57,7 @@ em `brain/skills/`, acessíveis pelo `AGENTS.md`. Em leitura, identifique o clie
    somente o ausente ou divergente conforme a
    referência do cliente: entrada mínima, hooks, skills e, quando o cliente os
    suportar, regras, agentes e workflows. Mescle com o que existe: preserve
-   chaves, hooks, permissões e integrações de outros clientes. Confira o diff
-   e a proteção do [painel local](references/instalacao.md#painel-local-de-métricas)
-   antes de gerar métricas. Se a estrutura inicial de `Projeto/` estiver
+   chaves, hooks, permissões e integrações de outros clientes. Confira o diff. Se a estrutura inicial de `Projeto/` estiver
    incompleta, use o [reparo estrutural do setup](references/instalacao.md#reparo-da-estrutura-existente).
 7. **Verifique, registrando a evidência de cada passo:**
    1. Quando houver cliente escolhido, confira `AGENTS.md`, manifesto e

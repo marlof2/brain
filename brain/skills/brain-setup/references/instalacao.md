@@ -93,23 +93,6 @@ Use `brain-update` para avançar a revisão em um projeto existente. A skill
 mostra a prévia e indica divergências a mesclar antes de aplicar. As melhorias
 da base são mantidas no Git da origem e propagadas junto com as skills.
 
-## Painel local de métricas
-
-O instalador cria `brain/Projeto/Registros/.gitignore` para o relatório
-`metricas.html` e os temporários `.metricas-*.tmp`. Em instalações anteriores,
-confira com `git check-ignore brain/Projeto/Registros/metricas.html`. Se faltar
-a exclusão, some as regras abaixo ao `.gitignore` de `brain/Projeto/Registros/`,
-preservando regras locais:
-
-```gitignore
-/metricas.html
-/.metricas-*.tmp
-```
-
-`./brain/brain.sh metricas status` consulta a coleta por usuário e checkout.
-Use `./brain/brain.sh metricas` para gerar o painel local ou
-`./brain/brain.sh metricas --resumo --json` para consultar sem gravar o HTML.
-
 ## Checklist da instalação
 
 - [ ] `brain/Projeto/` sem conhecimento de outro projeto.
@@ -117,7 +100,6 @@ Use `./brain/brain.sh metricas` para gerar o painel local ou
 - [ ] Mapa da camada de Projeto acessível e registro de vínculos inicial vazio.
 - [ ] `AGENTS.md` na raiz Git orienta índice, fluxo, skills e encerramento.
 - [ ] Skills e manifesto do cliente revisados, com pendências de mesclagem resolvidas.
-- [ ] Painel de métricas e temporários ignorados pelo Git.
 - [ ] Nenhuma nota com credencial, dado real ou nome de cliente (REG-SEC-008,
       REG-SEC-011).
 - [ ] Hooks do cliente em execução verificados.

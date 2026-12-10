@@ -23,11 +23,8 @@ autorizou; sem autorização de escrita, entregue só o relatório.
      especificação e notas sem `arquivos:`. Com escrita autorizada, atualize-a
      por `./brain/brain.sh sincronizar`. Em leitura, use a versão existente e
      confirme as lacunas nas fontes atuais.
-   - Confira evidências dos hooks. `./brain/brain.sh metricas status` informa
-     se a coleta está ligada. Para consultar os registros disponíveis sem gerar
-     o HTML, use `./brain/brain.sh metricas --resumo --json`. A coleta pode
-     estar desligada ou o histórico em outro ambiente. Encaminhe falhas
-     confirmadas para `brain-setup` e continue a auditoria do conhecimento.
+   - Confira as evidências dos hooks no cliente e encaminhe falhas confirmadas
+     para a skill de instalação e reparo.
 2. **Planeje por pasta,** em ordem de impacto: Domínio, Especificações dos
    recursos críticos, Design Técnico, Decisões, Produto e Registros. Em recorte
    amplo, se o cliente oferecer subagentes de leitura e o usuário aceitar,

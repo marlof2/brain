@@ -73,7 +73,6 @@ function prepararProjeto(vault, requestedName, version = 'desconhecida') {
     if (stat) throw new Error('Esperado arquivo regular no Brain: ' + relative)
     fs.writeFileSync(file, content, { encoding: 'utf8', flag: 'wx' })
   }
-  criar('Projeto/Registros/.gitignore', '/metricas.html\n/.metricas-*.tmp\n')
   criar('MANIFESTO.md', frontmatter({
     title: 'MANIFESTO',
     type: 'projeto',
@@ -182,7 +181,6 @@ negócio), use-o como fonte. Registre dúvidas em [Pendências](../Registros/Pen
 ## Proposta de valor
 ## Escopo atual
 ## Fora de escopo
-## Métricas
 
 Consulte o [Guia](../Especifica%C3%A7%C3%B5es/Guia.md) para o fluxo de especificação.`,
   }))

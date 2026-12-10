@@ -138,7 +138,7 @@ conforme REG-SEC-011 e o adaptador da stack.
 
 ## 4. Verify, Review e Learn
 
-Conferir diff e critérios contra domínio/spec; executar verificações autorizadas, registrar resultado e limites. Consolidar conhecimento na nota vigente e propor melhorias recorrentes conforme [Avaliação e Aprendizado](../08%20-%20Trabalho%20com%20IA/Avalia%C3%A7%C3%A3o%20e%20Aprendizado.md).
+Conferir diff e critérios contra domínio/spec; executar verificações autorizadas, registrar resultado e limites. Consolidar conhecimento na nota vigente.
 
 ## Registro proporcional
 

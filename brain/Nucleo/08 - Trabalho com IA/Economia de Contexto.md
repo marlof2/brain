@@ -64,8 +64,7 @@ objetivo, fatos com fonte, domínio e especificação aplicáveis, decisões, ac
 arquivos permitidos e dúvidas. Em trabalho longo, a nova sessão lê essas referências
 e o diff em vez de reprocessar a conversa.
 
-Sugestão de hook não prova leitura. Meça a precisão da recuperação e o custo por
-tarefa aceita conforme [Avaliação e Aprendizado](Avalia%C3%A7%C3%A3o%20e%20Aprendizado.md).
+Confirme a leitura da nota antes de atribuir a ela uma conclusão.
 
 ## Sinais de que a sessão degradou
 
@@ -82,4 +81,3 @@ Quando dois ou mais desses sinais aparecerem, **inicie sessão nova** com o cont
 - [Spec-Driven Development](../07%20-%20Metodologia/Spec-Driven%20Development.md)
 - [Como Usar Este Brain](../00%20-%20Protocolo/Como%20Usar%20Este%20Brain.md)
 - [Delegação e Subagentes](Delega%C3%A7%C3%A3o%20e%20Subagentes.md)
-- [Avaliação e Aprendizado](Avalia%C3%A7%C3%A3o%20e%20Aprendizado.md)

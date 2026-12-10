@@ -38,5 +38,3 @@ sem inferência. A falta desses dados, por si, não aciona a pausa. Se o usuári
 condicionou a execução à confirmação do modelo ou esforço, valide a condição ou
 aguarde autorização. Na retomada, recupere objetivo, fontes, decisões, aceite,
 escopo, estado e autorizações pelo contexto existente.
-
-Avalie por tentativa e por tarefa aceita conforme [Avaliação e Aprendizado](Avalia%C3%A7%C3%A3o%20e%20Aprendizado.md): inclua custos de tentativas rejeitadas e retrabalho. Dados ausentes não são zero; estimativas e custos observados são distintos. Não prometa economia sem avaliação reproduzível.

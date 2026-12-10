@@ -45,4 +45,4 @@ Use `./brain/brain.sh harness --base REF` para estrutura e contratos.
 alteradas desde a base. Use um job de leitura sem segredos ou acesso a deploy.
 Um job separado executa verificações da aplicação no ambiente adequado.
 
-Ver [Workflows por Risco](Workflows%20por%20Risco.md) e [Avaliação e Aprendizado](../08%20-%20Trabalho%20com%20IA/Avalia%C3%A7%C3%A3o%20e%20Aprendizado.md).
+Ver [Workflows por Risco](Workflows%20por%20Risco.md).

@@ -13,10 +13,6 @@
 #   nova DOMINIO NOME   cria especificação contínua em rascunho;
 #   adr TITULO          cria proposta de ADR em rascunho;
 #   verificar           checa estrutura, metadados e links Markdown.
-#   metricas [status|ligar|desligar]  controla a coleta local.
-#   metricas [--resumo] [--json]  consulta métricas locais.
-#   metricas limpar --confirmar  apaga o histórico local e atualiza o HTML.
-#   metricas --registrar-avaliacao < JSON  registra uma avaliação explícita.
 #   modelos-executados [--turno ID | --turnos N]  consulta a execução no Codex.
 #   roteamento [status|ligar|desligar]  escolhe o modo local de modelos.
 #   harness [--base REF] verifica estrutura, diff e contrato existente dos hooks.
@@ -55,7 +51,6 @@ fi
 
 case "$ACTION" in
   hook) exec "$NODE_BIN" "$ROOT/brain/_bin/hooks/adaptador-agentes.cjs" "$@" ;;
-  metricas) exec "$NODE_BIN" "$ROOT/brain/_bin/hooks/adaptador-agentes.cjs" metricas "$@" ;;
   modelos-executados) exec "$NODE_BIN" "$ROOT/brain/_bin/comandos/modelos-executados.cjs" "$@" ;;
   roteamento) exec "$NODE_BIN" "$ROOT/brain/_bin/hooks/adaptador-agentes.cjs" roteamento "$@" ;;
   preparar|iniciar|sincronizar|finalizar|registrar|conferir) SCRIPT=manter.cjs ;;

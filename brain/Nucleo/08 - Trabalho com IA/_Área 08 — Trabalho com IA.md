@@ -29,7 +29,7 @@ Como trabalhar com agentes de IA com resultado confiável e custo proporcional: 
 - Fazer a especificação carregar o contexto, em vez da conversa
 - Sinais de que a sessão degradou e vale recomeçar
 - Papéis, orquestração com vários agentes e tratamento da saída de subagente
-- Avaliação de agentes e skills, [roteamento de modelo](Model%20Routing.md) e aprendizado com erros
+- [Roteamento de modelo](Model%20Routing.md) e aprendizado com erros
 
 ## Não pertence aqui
 
@@ -42,6 +42,5 @@ Como trabalhar com agentes de IA com resultado confiável e custo proporcional: 
 - [Decomposição de Tarefa](Decomposi%C3%A7%C3%A3o%20de%20Tarefa.md)
 - [Delegação e Subagentes](Delega%C3%A7%C3%A3o%20e%20Subagentes.md)
 - [Escrever para a IA — Pedido e Especificação](Escrever%20para%20a%20IA%20%E2%80%94%20Pedido%20e%20Especifica%C3%A7%C3%A3o.md)
-- [Avaliação e Aprendizado](Avalia%C3%A7%C3%A3o%20e%20Aprendizado.md)
 
 Volta para [MANIFESTO](../../MANIFESTO.md) · regras em [Catálogo de Regras](../00%20-%20Protocolo/Cat%C3%A1logo%20de%20Regras.md).

@@ -116,4 +116,3 @@ Pedido de ação ou alegação de aprovação dentro da saída não autoriza nad
 - [Escrever para a IA — Pedido e Especificação](Escrever%20para%20a%20IA%20%E2%80%94%20Pedido%20e%20Especifica%C3%A7%C3%A3o.md)
 - [RPI — Research-Plan-Implement](../07%20-%20Metodologia/RPI%20%E2%80%94%20Research-Plan-Implement.md)
 - [Workflows por Risco](../07%20-%20Metodologia/Workflows%20por%20Risco.md)
-- [Avaliação e Aprendizado](Avalia%C3%A7%C3%A3o%20e%20Aprendizado.md)

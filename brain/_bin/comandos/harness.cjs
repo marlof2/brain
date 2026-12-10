@@ -2,7 +2,7 @@
 // O QUE FAZ: confere whitespace do diff (staged, não staged, arquivos novos e,
 // com --base, a branch inteira), a sintaxe do brain.sh, de todos os utilitários
 // de brain/_bin e do instalador, a estrutura documental e os contratos de
-// brain/_bin/testes e as avaliações locais do Projeto, quando presentes. Ao passar,
+// brain/_bin/testes e o contrato de recuperação do Projeto, quando presente. Ao passar,
 // grava um carimbo local que o hook Stop consulta.
 // QUEM USA: o agente ao mudar a infraestrutura do Brain e o hook Stop.
 // COMO USAR: `./brain/brain.sh harness [--base REF]`. O wrapper serializa com a
@@ -26,10 +26,8 @@ const machine = fs.readdirSync(BIN, { recursive: true }).map(file => String(file
 const syntaxChecks = machine.map(file => ['sintaxe ' + file, process.execPath, ['--check', path.join(BIN, file)]])
 const contracts = machine.filter(file => file.startsWith('testes/') && file.endsWith('.test.cjs'))
   .map(file => path.join(BIN, file))
-for (const file of ['brain/Projeto/avaliar-recuperacao.test.cjs', 'brain/Projeto/Avaliacoes/avaliacoes.test.cjs']) {
-  const projectContract = path.join(ROOT, file)
-  if (fs.existsSync(projectContract)) contracts.push(projectContract)
-}
+const projectContract = path.join(ROOT, 'brain/Projeto/avaliar-recuperacao.test.cjs')
+if (fs.existsSync(projectContract)) contracts.push(projectContract)
 for (const script of ['instalar.cjs', 'origem.cjs']) {
   const file = 'brain/skills/brain-setup/scripts/' + script
   if (fs.existsSync(path.join(ROOT, file))) syntaxChecks.push(['sintaxe ' + script, process.execPath, ['--check', file]])

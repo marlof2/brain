@@ -114,10 +114,6 @@ test('instalação preserva instruções e executa os hooks do Claude e do Codex
   assert.equal(fs.existsSync(path.join(target, '.claude')), false)
   passed(run(target, process.execPath, [installer, '--project-root', target, '--client', 'claude']))
   passed(diagnose('claude'))
-  const metricsReport = 'brain/Projeto/Registros/metricas.html'
-  const metricsTemp = 'brain/Projeto/Registros/.metricas-1-teste.tmp'
-  assert.deepEqual(passed(run(target, 'git', ['check-ignore', '--', metricsReport, metricsTemp])).trim().split('\n'),
-    [metricsReport, metricsTemp])
   assert.equal(fs.existsSync(path.join(target, 'brain/Projeto/fontes-monitoradas.json')), false)
   assert.equal(fs.existsSync(path.join(target, 'brain/Projeto/Domínio/Agendamentos.md')), false)
   for (const file of ['brain/Projeto/Avaliacoes', 'brain/_bin/comandos/avaliar-piloto.cjs',
@@ -167,9 +163,6 @@ test('instalação preserva instruções e executa os hooks do Claude e do Codex
     }))
     assert.equal(JSON.parse(stdout).hookSpecificOutput.hookEventName, 'SessionStart')
   }
-  assert.equal(snapshots(), before)
-  passed(run(target, 'sh', ['brain/brain.sh', 'metricas'], { env: { ...process.env, TMPDIR: stateDir } }))
-  assert.ok(fs.existsSync(path.join(target, metricsReport)))
   assert.equal(snapshots(), before)
   passed(run(target, 'sh', ['brain/brain.sh', 'finalizar'], { env: { ...process.env, TMPDIR: stateDir } }))
   const duplicate = run(target, process.execPath, [installer, '--project-root', target])

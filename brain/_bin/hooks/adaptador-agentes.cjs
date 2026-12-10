@@ -11,12 +11,11 @@
 //     comandos de leitura do Git e do brain.sh; no papel `subagente`, pede
 //     confirmação nativa antes de criar ou retomar subagente Fable/Mythos.
 //   PostToolUse (subagente): registra o agentId de subagente restrito.
-//   metricas: imprime as métricas locais (tempo, caminhos, volume, falhas).
 // Mutações documentais ficam nos comandos explícitos do brain.sh; o hook só lê.
 // QUEM USA: os manifestos de hooks (.claude/settings.json, .codex/hooks.json,
 // .devin/hooks.v1.json, .agents/hooks.json) e os papéis do Claude Code.
 // COMO USAR: `./brain/brain.sh hook <Evento> <cliente> [papel]` com o payload
-// JSON do cliente no stdin, ou `./brain/brain.sh metricas`.
+// JSON do cliente no stdin.
 
 const fs = require('node:fs')
 const path = require('node:path')
@@ -37,10 +36,6 @@ const KEY = crypto.createHash('sha256').update(ROOT).digest('hex').slice(0, 20)
 const STATE = path.join(os.tmpdir(), `brain-hooks-${process.getuid ? process.getuid() : 'default'}`)
 // Preferência privada, por usuário e checkout; não é versionada nem expira no /tmp.
 const CONFIG_HOME = path.isAbsolute(process.env.XDG_CONFIG_HOME || '') ? process.env.XDG_CONFIG_HOME : path.join(os.homedir(), '.config')
-const METRICS_FILE = path.join(CONFIG_HOME, 'brain', 'metricas', KEY + '.json')
-const METRIC_LOG = path.join(STATE, KEY + '.metrics.jsonl')
-const PREVIOUS_METRIC_LOG = path.join(STATE, KEY + '.metrics.previous.jsonl')
-const EVALUATION_LOG = path.join(STATE, KEY + '.avaliacoes.jsonl')
 const ROUTING_FILE = path.join(CONFIG_HOME, 'brain', 'roteamento', KEY + '.json')
 const STOP_WORDS = new Set(
   'ajuste ajustar altere alterar consulte criar implemente implementar sistema projeto brain contrato especificacao interface funcionalidade para como uma com dos das que por sobre pedido fazer faca gostaria preciso quero fluxo atual fonte markdown antes depois corrigir corrija'.split(' ')
@@ -100,50 +95,6 @@ function routingCommand(action) {
   fs.mkdirSync(path.dirname(ROUTING_FILE), { recursive: true, mode: 0o700 })
   atomicJson(ROUTING_FILE, { ativo: action === 'ligar' })
   console.log('Model Routing: ' + (action === 'ligar' ? 'ligado' : 'desligado (manual)') + ' — preferência deste usuário e checkout.')
-}
-
-function cicloMetricas() {
-  const config = readState(METRICS_FILE, null)
-  return config?.ativo === true && typeof config.ciclo === 'string' ? config.ciclo : null
-}
-
-function lockMetrics() {
-  fs.mkdirSync(path.dirname(METRICS_FILE), { recursive: true, mode: 0o700 })
-  return acquireLock(METRICS_FILE + '.lock')
-}
-
-function metricsCommand(action) {
-  if (action !== 'status') {
-    const unlock = lockMetrics()
-    try {
-      if (action === 'desligar') atomicJson(METRICS_FILE, { ativo: false })
-      else if (!cicloMetricas()) atomicJson(METRICS_FILE, { ativo: true, ciclo: crypto.randomUUID() })
-    } finally { unlock() }
-  }
-  console.log('Métricas: ' + (cicloMetricas() ? 'ligadas' : 'desligadas') + ' — preferência deste usuário e checkout.')
-}
-
-function clearMetrics() {
-  const { salvar } = require('../lib/relatorio-metricas.cjs')
-  const unlock = lockMetrics()
-  try {
-    const ligadas = Boolean(cicloMetricas())
-    if (fs.lstatSync(STATE, { throwIfNoEntry: false })) {
-      assertPrivateState()
-      const pendingTurns = fs.readdirSync(STATE)
-        .filter(name => name.startsWith(KEY + '.') && /^[a-f0-9]{24}\.turno\.json$/.test(name.slice(KEY.length + 1)))
-        .map(name => path.join(STATE, name))
-      const files = [METRIC_LOG, PREVIOUS_METRIC_LOG, EVALUATION_LOG, EVALUATION_LOG + '.anterior', ...pendingTurns]
-      for (const file of files) {
-        const info = fs.lstatSync(file, { throwIfNoEntry: false })
-        if (info && !info.isFile()) throw new Error('Arquivo de métricas inesperado: ' + path.basename(file))
-      }
-      for (const file of files) fs.rmSync(file, { force: true })
-    }
-    if (ligadas) atomicJson(METRICS_FILE, { ativo: true, ciclo: crypto.randomUUID() })
-    const destino = salvar(ROOT, { records: [], evaluation: { registros: [], invalidos: 0 }, ligadas })
-    console.log('Histórico das métricas limpo. Relatório atualizado: ' + destino)
-  } finally { unlock() }
 }
 
 function command(args, timeout = 8000) {
@@ -312,41 +263,6 @@ function fingerprint(choices) {
   }))
 }
 
-function metric(event, output, started, paths = [], redundant = 0, failure = false, details = {}) {
-  let text = ''
-  if (output.injectSteps && output.injectSteps.length > 0) {
-    const step = output.injectSteps[0].systemMessage
-    text = (step && typeof step === 'object') ? (step.systemMessage || '') : ''
-  } else if (output.hookSpecificOutput) {
-    text = output.hookSpecificOutput.additionalContext || ''
-  } else if (output.reason) {
-    text = output.reason
-  }
-  const warning = output.systemMessage || ''
-  const duration = Math.round(Number(process.hrtime.bigint() - started) / 1e6)
-  const record = {
-    timestamp: Date.now() / 1000,
-    event,
-    duration_ms: duration,
-    chars: text.length,
-    tokens_estimated_chars_div_4: Math.floor((text.length + 3) / 4),
-    suggested_paths: Array.from(paths),
-    repeated_suggestions_avoided: redundant,
-    failure_or_manual_fallback: failure || Boolean(warning),
-    continued: output.decision === 'block' || output.decision === 'continue',
-    ...details
-  }
-  try {
-    if (fs.existsSync(METRIC_LOG)) {
-      const stat = fs.statSync(METRIC_LOG)
-      if (stat.size > 256 * 1024) {
-        fs.renameSync(METRIC_LOG, PREVIOUS_METRIC_LOG)
-      }
-    }
-    fs.appendFileSync(METRIC_LOG, JSON.stringify(record) + '\n', { mode: 0o600 })
-  } catch {}
-}
-
 function readState(file, fallbackValue) {
   if (!file) return fallbackValue
   try {
@@ -356,33 +272,13 @@ function readState(file, fallbackValue) {
   }
 }
 
-function readMetrics(lerAvaliacoes) {
-  let records = []
-  let invalid = 0
-  if (fs.existsSync(STATE)) assertPrivateState()
-  const evaluation = lerAvaliacoes(EVALUATION_LOG)
-  if (fs.lstatSync(METRIC_LOG, { throwIfNoEntry: false })?.isFile()) {
-    records = fs.readFileSync(METRIC_LOG, 'utf8').split('\n').filter(Boolean).flatMap(line => {
-      try {
-        const value = JSON.parse(line)
-        if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('registro inválido')
-        return [value]
-      } catch {
-        invalid++
-        return []
-      }
-    })
-  }
-  return { records, evaluation, invalid, ligadas: Boolean(cicloMetricas()) }
-}
-
 function fallback(event, client, message) {
-  if (client === 'gemini' && event !== 'Stop') return [context(event, message, client), [], 0, true]
+  if (client === 'gemini' && event !== 'Stop') return context(event, message, client)
   if (event === 'Stop' && ['gemini', 'devin'].includes(client)) {
     console.error(message)
-    return [{}, [], 0, true]
+    return {}
   }
-  return [{ systemMessage: message }, [], 0, true]
+  return { systemMessage: message }
 }
 
 // O hook não recebe esforço. A transcrição do Codex pode já conter o contexto
@@ -467,7 +363,7 @@ function pendingCodexRouting(file, payload, prompt) {
   return { context: instruction + ' Um pedido genérico de continuação não autoriza a retomada. Dúvidas e pedidos independentes podem ser atendidos.' }
 }
 
-function handle(event, payload, client = 'codex', timings = {}) {
+function handle(event, payload, client = 'codex') {
   const isGemini = client === 'gemini'
   const session = isGemini ? payload.conversationId : payload.session_id
   const sessionPrefix = typeof session === 'string' && session
@@ -482,41 +378,41 @@ function handle(event, payload, client = 'codex', timings = {}) {
       if (routingEnabled()) pending = pendingCodexRouting(routingFile, payload, prompt)
       else fs.rmSync(routingFile, { force: true })
     }
-    if (pending.reason) return [{ decision: 'block', reason: pending.reason, systemMessage: pending.reason }, [], 0]
+    if (pending.reason) return { decision: 'block', reason: pending.reason, systemMessage: pending.reason }
     const routing = [entryRouting(event, payload, client), pending.context].filter(Boolean).join(' ')
     const modelContext = routing ? routing + ' Brain: hook UserPromptSubmit executado. ' + VISIBILITY : ''
-    if (typeof prompt !== 'string' || !prompt.trim()) return [modelContext ? context(event, modelContext, client) : {}, [], 0]
+    if (typeof prompt !== 'string' || !prompt.trim()) return modelContext ? context(event, modelContext, client) : {}
     const choices = suggestions(prompt.slice(0, 16000))
     const seenFile = sessionPrefix && sessionPrefix + '.seen.json'
     const seen = readState(seenFile, {})
     const fresh = choices.filter(item => seen[item.path] !== item.hash)
     let text = (modelContext ? modelContext + '\n' : '') + 'Brain: caminhos sugeridos. Abra somente o necessário e confira a maturidade da nota.'
-    const paths = []
+    let added = false
     for (const item of fresh) {
       const label = (item.title + item.description).replace(/[\p{Cc}]/gu, ' ').slice(0, 220)
       const line = '\n- ' + item.path.replace(/[\p{Cc}]/gu, ' ') + ' — ' + label
       if (text.length + line.length > MAX_CONTEXT) continue
       text += line
-      paths.push(item.path)
+      added = true
       seen[item.path] = item.hash
     }
-    if (paths.length && seenFile) atomicJson(seenFile, seen)
-    const selectedContext = paths.length ? text : modelContext
-    return [selectedContext ? context(event, selectedContext, client) : {}, paths, choices.length - fresh.length]
+    if (added && seenFile) atomicJson(seenFile, seen)
+    const selectedContext = added ? text : modelContext
+    return selectedContext ? context(event, selectedContext, client) : {}
   }
 
   if (event === 'SessionStart') {
     if (sessionPrefix) fs.rmSync(sessionPrefix + '.seen.json', { force: true })
     const expiry = Date.now() - 7 * 86400 * 1000
     for (const file of fs.readdirSync(STATE)) {
-      if (!file.startsWith(KEY + '.') || !/\.(seen|stop|harness|finalizado|criticos|turno|routing-pause)\.json$/.test(file)) continue
+      if (!file.startsWith(KEY + '.') || !/\.(seen|stop|harness|finalizado|criticos|routing-pause)\.json$/.test(file)) continue
       const full = path.join(STATE, file)
       if (fs.lstatSync(full).mtimeMs < expiry) fs.rmSync(full, { force: true })
     }
     const ready = fs.existsSync(path.join(ROOT, 'brain/INDICE.md'))
     const routing = entryRouting(event, payload, client)
     const text = PROTOCOL + (routing ? ' ' + routing + ' Brain: hook SessionStart executado. ' + VISIBILITY : '') + (ready ? '' : ' Índice ausente. Para preparar os derivados, execute ./brain/brain.sh iniciar quando houver autorização de escrita.')
-    return [context(event, text, client), [], 0, !ready]
+    return context(event, text, client)
   }
 
   if (event === 'Stop' && ['codex', 'claude'].includes(client) && routingEnabled()) {
@@ -527,34 +423,29 @@ function handle(event, payload, client = 'codex', timings = {}) {
         ROUTING_EFFORTS.has(pause.effort)) {
         atomicJson(routingFile, { ...pause, before: codexTurnEffort(payload) })
       }
-      return [{}, [], 0]
+      return {}
     }
     if (routingFile && !payload.stop_hook_active && typeof payload.last_assistant_message === 'string' &&
       payload.last_assistant_message.trim()) fs.rmSync(routingFile, { force: true })
   }
-  if (payload.stop_hook_active || payload.continuationActive) return [{}, [], 0]
+  if (payload.stop_hook_active || payload.continuationActive) return {}
   if (isGemini && (payload.fullyIdle === false ||
-    (payload.terminationReason && payload.terminationReason !== 'model_stop'))) return [{}, [], 0]
+    (payload.terminationReason && payload.terminationReason !== 'model_stop'))) return {}
 
-  let stepStarted = process.hrtime.bigint()
   const result = command([path.join(ROOT, 'brain/brain.sh'), 'conferir', '--json', '--estado'])
-  timings.conferir_ms = Math.round(Number(process.hrtime.bigint() - stepStarted) / 1e6)
   let status
   try { status = JSON.parse(result.stdout) } catch {}
   if (![0, 1].includes(result.returncode) || !Array.isArray(status?.pendencias)) {
-    timings.reason = 'conferir_indisponivel'
     return fallback(event, client, 'Brain: conferência indisponível. Execute ./brain/brain.sh conferir para diagnosticar.')
   }
   const steps = []
   if (status.pendencias.length) {
-    timings.reason = 'pendencias_documentais'
     steps.push('há ' + status.pendencias.length + ' pendência(s) documental(is): execute ./brain/brain.sh conferir, revise ' +
       'as notas e fontes indicadas e só então registre as notas revisadas com ./brain/brain.sh registrar')
   }
   // Contratos aninhados do harness disparam hooks em repositórios temporários.
   const work = process.env.BRAIN_HARNESS ? null : status.estado
   if (!process.env.BRAIN_HARNESS && !work?.signature) {
-    timings.reason = 'estado_git_indisponivel'
     return fallback(event, client, 'Brain: estado do Git indisponível no Stop. Execute ./brain/brain.sh conferir e revise as verificações pendentes.')
   }
   let harnessFailed = false
@@ -562,11 +453,8 @@ function handle(event, payload, client = 'codex', timings = {}) {
     if (work.infra && readStamp(ROOT, 'harness') !== work.signature && isGemini) {
       steps.push('a infraestrutura do Brain mudou: execute ./brain/brain.sh harness')
     } else if (work.infra && readStamp(ROOT, 'harness') !== work.signature) {
-      stepStarted = process.hrtime.bigint()
       const harness = command([path.join(ROOT, 'brain/brain.sh'), 'harness'], 150000)
-      timings.harness_ms = Math.round(Number(process.hrtime.bigint() - stepStarted) / 1e6)
       if (harness.returncode !== 0) {
-        timings.reason = 'harness_indisponivel_ou_falhou'
         const failed = [...harness.stdout.matchAll(/^(.+): (FALHOU|NÃO CONCLUÍDO.*)$/gm)].map(match => match[1]).slice(0, 5)
         if (/Brain ocupado/.test(harness.stderr)) steps.push('o harness não rodou porque o Brain estava ocupado: execute ./brain/brain.sh harness')
         else {
@@ -586,7 +474,6 @@ function handle(event, payload, client = 'codex', timings = {}) {
   const classification = readStamp(ROOT, 'classificacao')
   const verified = work?.criticalSignature && classification?.assinatura === work.criticalSignature
   if (work?.critical.length && !verified && (!criticalFile || readState(criticalFile, null) !== work.criticalKey)) {
-    timings.reason = 'classificacao_pendente'
     if (criticalFile) atomicJson(criticalFile, work.criticalKey)
     const paths = work.critical.slice(0, 5).join(', ') + (work.critical.length > 5 ? ' e outros' : '')
     steps.push('o diff atual toca caminhos sensíveis (' + paths + '): confirme a classificação e faça as verificações aplicáveis, incluindo plano aprovado e ' +
@@ -598,13 +485,12 @@ function handle(event, payload, client = 'codex', timings = {}) {
   if (!harnessFailed && attemptsFile) fs.rmSync(attemptsFile, { force: true })
   if (!steps.length) {
     if (marker) fs.rmSync(marker, { force: true })
-    return [{}, [], 0]
+    return {}
   }
-  if (!timings.reason) timings.reason = 'verificacao_ou_finalizacao_pendente'
   const message = 'Brain: antes de encerrar, ' + steps.join('; ') + '.'
   if (!sessionPrefix) return fallback(event, client, message)
   const signature = crypto.createHash('sha256').update(JSON.stringify([steps, status.pendencias, work?.signature])).digest('hex')
-  if (readState(marker, null) === signature) return [{}, [], 0]
+  if (readState(marker, null) === signature) return {}
   atomicJson(marker, signature)
   if (harnessFailed) {
     const attempts = readState(attemptsFile, 0) + 1
@@ -614,7 +500,7 @@ function handle(event, payload, client = 'codex', timings = {}) {
   }
   const reason = message + ' Se esta sessão for apenas de leitura ou as alterações não forem suas, apenas relate as ' +
     'pendências. Preserve o escopo autorizado e não registre hashes sem revisão semântica.'
-  return [{ decision: isGemini ? 'continue' : 'block', reason }, [], 0]
+  return { decision: isGemini ? 'continue' : 'block', reason }
 }
 
 function acquireLock(lockPath, timeoutMs = 5000) {
@@ -856,167 +742,6 @@ function main() {
     recordClaudeSubagent()
     return
   }
-  if (event === 'metricas') {
-    const { gravarAvaliacao, lerAvaliacoes, resumirAvaliacoes, formatarAvaliacoes } = require('../lib/metricas-avaliacao.cjs')
-    const options = process.argv.slice(3)
-    if (options.length === 1 && ['status', 'ligar', 'desligar'].includes(options[0])) {
-      metricsCommand(options[0])
-      return
-    }
-    if (options[0] === 'limpar') {
-      if (options.length !== 2 || options[1] !== '--confirmar') {
-        console.error('Para apagar o histórico deste checkout, use ./brain/brain.sh metricas limpar --confirmar.')
-        process.exitCode = 1
-        return
-      }
-      try { clearMetrics() } catch (error) {
-        console.error('Não foi possível concluir a limpeza das métricas: ' + error.message)
-        process.exitCode = 1
-      }
-      return
-    }
-    if (options.length === 1 && options[0] === '--registrar-avaliacao') {
-      try {
-        const input = fs.readFileSync(0, 'utf8')
-        if (Buffer.byteLength(input) > 8192) throw new Error('Use um registro de avaliação de até 8 KiB.')
-        let payload
-        try { payload = JSON.parse(input) } catch { throw new Error('Informe JSON válido.') }
-        fs.mkdirSync(STATE, { recursive: true, mode: 0o700 })
-        assertPrivateState()
-        if (!cicloMetricas()) throw new Error('Métricas desligadas. Use ./brain/brain.sh metricas ligar.')
-        const unlock = acquireLock(METRICS_FILE + '.lock')
-        try {
-          if (!cicloMetricas()) throw new Error('Métricas desligadas. Use ./brain/brain.sh metricas ligar.')
-          const record = gravarAvaliacao(EVALUATION_LOG, payload)
-          console.log('Avaliação registrada: ' + record.tipo + ' / ' + record.cenario)
-        } finally { unlock() }
-      } catch (error) {
-        console.error('Avaliação inválida ou indisponível. ' + error.message)
-        process.exitCode = 1
-      }
-      return
-    }
-    if (options.some(option => !['--resumo', '--json'].includes(option)) || new Set(options).size !== options.length) {
-      console.error('Uso: ./brain/brain.sh metricas [status|ligar|desligar|--resumo|--json], metricas limpar --confirmar ou metricas --registrar-avaliacao < registro.json')
-      process.exitCode = 1
-      return
-    }
-    let snapshot
-    try {
-      const unlock = lockMetrics()
-      try {
-        snapshot = readMetrics(lerAvaliacoes)
-        if (!options.includes('--json')) {
-          const { salvar } = require('../lib/relatorio-metricas.cjs')
-          console.error('Relatório visual atualizado: ' + salvar(ROOT, snapshot))
-        }
-      } finally { unlock() }
-    } catch (error) {
-      console.error('Não foi possível consultar as métricas: ' + error.message)
-      process.exitCode = 1
-      return
-    }
-    const { records, evaluation, invalid, ligadas } = snapshot
-    const evaluationSummary = resumirAvaliacoes(evaluation.registros)
-    const turnos = require('../lib/metricas-turnos.cjs').resumirTurnos(records)
-    if (!options.includes('--json') || options.includes('--resumo')) {
-      const groups = {}
-      for (const record of records) {
-        const key = `${record.event || 'desconhecido'}/${record.client || 'cliente-desconhecido'}`
-        if (!groups[key]) groups[key] = []
-        groups[key].push(record)
-      }
-      const summary = {}
-      for (const [key, group] of Object.entries(groups)) {
-        const measures = {}
-        for (const field of ['duration_ms', 'lock_wait_ms', 'conferir_ms', 'harness_ms']) {
-          const values = group.map(item => item[field]).filter(value => Number.isFinite(value) && value >= 0).sort((a, b) => a - b)
-          if (values.length) measures[field] = { n: values.length, p50: values[Math.ceil(values.length * 0.5) - 1], p95: values[Math.ceil(values.length * 0.95) - 1], max: values[values.length - 1] }
-        }
-        const reasons = {}
-        for (const item of group) {
-          if (item.reason) reasons[item.reason] = (reasons[item.reason] || 0) + 1
-        }
-        summary[key] = { n: group.length, measures, continuations: group.filter(item => item.continued).length, failures_or_fallbacks: group.filter(item => item.failure_or_manual_fallback).length, reasons }
-      }
-      const timestamps = records.map(item => item.timestamp).filter(Number.isFinite)
-      const window = timestamps.length ? { first: Math.min(...timestamps), last: Math.max(...timestamps) } : null
-      if (options.includes('--json')) {
-        console.log(JSON.stringify({ file: METRIC_LOG, retained_events: records.length, invalid_lines: invalid, window, events: summary, ligadas, turnos, avaliacoes: { invalidos: evaluation.invalidos, grupos: evaluationSummary } }, null, 2))
-        return
-      }
-      console.log('Métricas do Brain\n')
-      console.log('Coleta automática: ' + (ligadas ? 'ligada' : 'desligada'))
-      if (turnos.concluidos) {
-        console.log('Turnos do Codex concluídos: ' + turnos.concluidos + ' (' + turnos.com_consumo + ' com consumo informado)')
-        if (turnos.uso) console.log('Tokens dos turnos medidos — entrada: ' + turnos.uso.input_tokens +
-          ', em cache: ' + turnos.uso.cached_input_tokens + ', saída: ' + turnos.uso.output_tokens)
-      }
-      console.log(`Eventos registrados: ${records.length}`)
-      if (window) {
-        const formatDate = timestamp => new Date(timestamp * 1000).toLocaleString('pt-BR', { timeZoneName: 'short' })
-        console.log(`Período dos registros: ${formatDate(window.first)} até ${formatDate(window.last)}`)
-      }
-      if (invalid) console.log(`Registros inválidos ignorados: ${invalid}`)
-      if (!records.length) console.log('\nAinda não há eventos registrados neste arquivo.')
-      if (records.length) {
-        const sumField = field => records.reduce((total, item) => total + (Number.isFinite(item[field]) && item[field] >= 0 ? item[field] : 0), 0)
-        const charsCount = records.filter(item => Number.isFinite(item.chars) && item.chars >= 0).length
-        const tokensCount = records.filter(item => Number.isFinite(item.tokens_estimated_chars_div_4) && item.tokens_estimated_chars_div_4 >= 0).length
-        const suggestionRecords = records.filter(item => Array.isArray(item.suggested_paths))
-        const repeatCount = records.filter(item => Number.isFinite(item.repeated_suggestions_avoided) && item.repeated_suggestions_avoided >= 0).length
-        const paths = new Map()
-        for (const item of suggestionRecords) {
-          for (const suggestedPath of item.suggested_paths) {
-            if (typeof suggestedPath === 'string') paths.set(suggestedPath, (paths.get(suggestedPath) || 0) + 1)
-          }
-        }
-        console.log('\nContexto e sugestões')
-        if (charsCount) console.log(`  Caracteres de contexto enviados pelos hooks: ${sumField('chars')} (${charsCount} eventos com dados)`)
-        if (tokensCount) console.log(`  Tokens aproximados do contexto: ${sumField('tokens_estimated_chars_div_4')} (${tokensCount} eventos com dados; estimativa de 1 token a cada 4 caracteres)`)
-        if (suggestionRecords.length) {
-          const suggestionCount = [...paths.values()].reduce((total, count) => total + count, 0)
-          console.log(`  Sugestões de notas: ${suggestionCount} (${paths.size} caminhos diferentes, ${suggestionRecords.length} eventos com dados)`)
-          for (const [suggestedPath, count] of paths) console.log(`    ${count} × ${suggestedPath.replace(/[\p{Cc}]/gu, ' ')}`)
-        }
-        if (repeatCount) console.log(`  Sugestões repetidas evitadas: ${sumField('repeated_suggestions_avoided')} (${repeatCount} eventos com dados)`)
-        console.log('  Uma sugestão indica uma nota candidata; não confirma que ela foi lida.')
-      }
-      const labels = { SessionStart: 'Início de sessão', UserPromptSubmit: 'Envio de pedido', PreInvocation: 'Envio de pedido', Stop: 'Encerramento' }
-      const measures = { duration_ms: 'Tempo total', lock_wait_ms: 'Espera pelo acesso ao Brain', conferir_ms: 'Conferência', harness_ms: 'Verificações do harness' }
-      const reasons = { conferir_indisponivel: 'conferência indisponível', pendencias_documentais: 'pendências documentais', estado_git_indisponivel: 'estado do Git indisponível', harness_indisponivel_ou_falhou: 'harness indisponível ou com falha', classificacao_pendente: 'classificação pendente', verificacao_ou_finalizacao_pendente: 'verificação ou finalização pendente', excecao_no_hook: 'erro no hook' }
-      const formatDuration = value => value >= 1000 ? `${(value / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} s` : `${value} ms`
-      for (const [key, group] of Object.entries(summary)) {
-        const [event, client] = key.split('/')
-        console.log(`\n${labels[event] || event} — ${client === 'cliente-desconhecido' ? 'cliente não registrado' : client}`)
-        console.log(`  Ocorrências: ${group.n}`)
-        for (const [field, values] of Object.entries(group.measures)) {
-          console.log(`  ${measures[field]}: mediana ${formatDuration(values.p50)}, 95% até ${formatDuration(values.p95)}, máximo ${formatDuration(values.max)} (${values.n} ${values.n === 1 ? 'medição' : 'medições'})`)
-        }
-        if (group.continuations) console.log(`  Solicitações de continuação: ${group.continuations}`)
-        if (group.failures_or_fallbacks) console.log(`  Falhas ou necessidade de ação manual: ${group.failures_or_fallbacks}`)
-        for (const [reason, count] of Object.entries(group.reasons)) console.log(`  Motivo — ${reasons[reason] || reason}: ${count}`)
-      }
-      if (records.length) console.log('\nMediana é o valor central. “95% até” indica o tempo em que 95% das medições terminaram.')
-      if (records.length) console.log('A estimativa de tokens cobre o texto produzido pelos hooks, não o consumo total ou o custo da sessão.')
-      if (evaluation.registros.length || evaluation.invalidos) console.log(formatarAvaliacoes(evaluation, evaluationSummary))
-      console.log('Os dados cobrem somente os arquivos locais atuais. Eventos antigos podem não informar o cliente ou os tempos por etapa.')
-      console.log('Para obter os dados completos em JSON: ./brain/brain.sh metricas --json')
-      return
-    }
-    console.log(JSON.stringify({
-      file: METRIC_LOG,
-      retained_events: records.length,
-      chars: records.reduce((acc, cur) => acc + (cur.chars || 0), 0),
-      failures_or_fallbacks: records.reduce((acc, cur) => acc + (cur.failure_or_manual_fallback ? 1 : 0), 0),
-      events: records,
-      ligadas,
-      turnos,
-      avaliacoes: evaluation
-    }))
-    return
-  }
-
   if (!EVENTS.has(event)) {
     console.log('{}')
     return
@@ -1028,7 +753,6 @@ function main() {
     console.log('{}')
     return
   }
-  const started = process.hrtime.bigint()
   let output = {}
   let client = clientArg || 'codex'
   try {
@@ -1048,47 +772,21 @@ function main() {
     fs.mkdirSync(STATE, { recursive: true, mode: 0o700 })
     assertPrivateState()
 
-    const lockFile = path.join(STATE, `${KEY}.lock`)
-    const lockStarted = process.hrtime.bigint()
+    const lockFile = path.join(STATE, KEY + '.lock')
     const release = acquireLock(lockFile, 5000)
-    const ciclo = cicloMetricas()
-    const timings = { client, lock_wait_ms: Math.round(Number(process.hrtime.bigint() - lockStarted) / 1e6) }
     try {
-      let result
-      try {
-        result = handle(event, payload, client, timings)
-      } catch {
-        timings.reason = 'excecao_no_hook'
-        const modelContext = ['SessionStart', 'UserPromptSubmit'].includes(event)
-          ? entryRouting(event, payload, client)
-          : ''
-        result = fallback(event, client, 'Brain: falha na consulta. Confira o índice e use o ciclo manual.')
-        if (modelContext) result[0].hookSpecificOutput = context(event, modelContext, client).hookSpecificOutput
-      }
-      const [response, selected, avoided, failed] = result
-      output = response
-      if (ciclo) {
-        try {
-          const desbloquearMetricas = acquireLock(METRICS_FILE + '.lock')
-          try {
-            if (cicloMetricas() === ciclo) {
-              if (client === 'codex' && ['UserPromptSubmit', 'Stop'].includes(event)) {
-                try {
-                  const { observarTurno } = require('../lib/metricas-turnos.cjs')
-                  const turno = observarTurno(STATE, KEY, ciclo, event, payload, selected, output.decision === 'block', atomicJson)
-                  if (turno) timings.turno = turno
-                } catch {}
-              }
-              metric(event, output, started, selected, avoided, failed, timings)
-            }
-          } finally { desbloquearMetricas() }
-        } catch {}
-      }
+      output = handle(event, payload, client)
+    } catch {
+      const modelContext = ['SessionStart', 'UserPromptSubmit'].includes(event)
+        ? entryRouting(event, payload, client)
+        : ''
+      output = fallback(event, client, 'Brain: falha na consulta. Confira o índice e use o ciclo manual.')
+      if (modelContext) output.hookSpecificOutput = context(event, modelContext, client).hookSpecificOutput
     } finally {
       release()
     }
-  } catch (err) {
-    output = fallback(event, client, 'Brain: hook indisponível ou entrada inválida. Consulte o índice e use o ciclo manual.')[0]
+  } catch {
+    output = fallback(event, client, 'Brain: hook indisponível ou entrada inválida. Consulte o índice e use o ciclo manual.')
   }
 
   console.log(JSON.stringify(output))
