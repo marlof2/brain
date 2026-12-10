@@ -1,0 +1,93 @@
+# {{NOME}}
+
+Servidor **MCP (Model Context Protocol)** por **stdio** que expõe o contrato da API do projeto
+para agentes de IA (por exemplo, a sessão que desenvolve o front-end): rotas e schemas da spec
+OpenAPI, regras de negócio e contrato de autenticação. Somente leitura.
+
+Gerado por `brain/skills/brain-setup/scripts/gerar-mcp.cjs`. Esta pasta fica em `{{DESTINO}}/`, dentro da raiz do projeto.
+
+## Ferramentas
+
+| Ferramenta | O que faz |
+| --- | --- |
+| `list_endpoints` | Lista endpoints (método, caminho, resumo). Filtros opcionais: `tag`, `search`. |
+| `get_endpoint` | Detalhe de um endpoint (parâmetros, requestBody, respostas, segurança) com `$ref` resolvidos inline. Requer `method` e `path`; opcional `resolveRefs` (padrão `true`). |
+| `search_api` | Busca texto na spec (caminho, resumo, operationId, tags). Requer `query`. |
+| `get_business_rules` | Devolve o markdown de regras de negócio. Filtro opcional: `section`. |
+| `get_auth_contract` | Devolve o markdown de autenticação configurado mais os endpoints de auth detectados na spec. |
+
+Ferramentas de dados (que chamam a API) **não** vêm no modelo; veja "Ferramentas de dados".
+
+## Requisitos
+
+- Node.js 20 ou superior e npm.
+- A spec OpenAPI versionada no projeto. Nenhuma API precisa estar rodando.
+
+## Instalação
+
+```bash
+cd "{{DESTINO}}"
+npm install
+npm audit
+npm run build   # compila src/ para dist/
+npm run smoke   # valida as 5 ferramentas de contrato e os limites de segurança (casos negativos)
+```
+
+## Configuração
+
+Se precisar ajustar os caminhos localmente, copie `.env.example` para `.env` (ignorado pelo Git). Variáveis já definidas no
+ambiente têm prioridade sobre o `.env`. Caminhos são relativos à **raiz do projeto**
+(`{{RAIZ_REL}}` a partir desta pasta) e precisam ficar dentro dela.
+
+| Variável | Padrão | Descrição |
+| --- | --- | --- |
+| `OPENAPI_FILE` | {{OPENAPI_MD}} | Spec OpenAPI em `.json`, `.yaml` ou `.yml`. |
+| `BUSINESS_RULES_FILE` | {{REGRAS_MD}} | Markdown de regras de negócio (opcional). |
+| `AUTH_CONTRACT_FILE` | {{AUTH_MD}} | Markdown do contrato de autenticação (opcional). |
+
+O servidor serve somente os documentos configurados, recusa `.env*` como documento e caminhos fora da raiz
+(inclusive por link simbólico), não inclui trecho do conteúdo em mensagens de erro, limita a
+expansão de `$ref` (profundidade 20, 5000 expansões; o corte aparece como `x-truncated`) e trunca
+respostas em 200 mil caracteres. Os logs vão só para stderr.
+
+## Testes dos limites (`npm run smoke`)
+
+Além das 5 ferramentas, o smoke executa casos negativos contra o servidor real, usando uma fixture
+temporária criada e removida pelo próprio teste (pasta `.smoke-*` dentro desta pasta, ignorada pelo
+git; o que deve ficar fora da raiz usa o diretório temporário do sistema). Nenhuma variável nova é
+necessária: o teste usa só `OPENAPI_FILE` e `BUSINESS_RULES_FILE`. Casos: `.env` recusado sem trecho do
+conteúdo; `../` que sai da raiz; caminho absoluto fora da raiz; link simbólico para fora; `$ref`
+circular (`x-circular`), inexistente (`x-unresolved`) e cadeia profunda (`x-truncated`); resposta grande
+truncada no limite. O caso de link simbólico é pulado (SKIP) em sistemas que não permitem criá-lo.
+
+## Dependências e vulnerabilidades
+
+As dependências diretas têm versão fixa. Versione o `package-lock.json` gerado pelo primeiro
+`npm install` e use `npm ci` nas próximas instalações. Ao atualizar dependências, revise o diff
+do lockfile e rode `npm audit`, `npm run build` e `npm run smoke`.
+
+## Registrar no cliente MCP (stdio)
+
+Use o caminho absoluto de `dist/index.js` na sua máquina:
+
+```json
+{
+  "mcpServers": {
+    "{{NOME}}": {
+      "command": "node",
+      "args": ["<CAMINHO-ABSOLUTO-DO-PROJETO>/{{DESTINO}}/dist/index.js"]
+    }
+  }
+}
+```
+
+Para configurar sem `.env`, acrescente `"env": { "OPENAPI_FILE": "..." }` ao bloco do servidor.
+Rode `npm run build` antes; o cliente executa `dist/`.
+
+## Ferramentas de dados
+
+O ponto de extensão é `src/data-tools.ts` (`registerDataTools`), vazio por padrão. Quando o projeto
+precisar de ferramentas que consultam a API em execução, a IA as acrescenta ali, seguindo a nota
+**Instalar MCP de Contrato** no índice do Brain: registrar cada ferramenta com `registry.add({ name,
+description, inputSchema, handler })`, ler URL e token de variáveis de ambiente (nunca no código)
+e declarar essas variáveis em `.env.example`. Depois, `npm run build`.

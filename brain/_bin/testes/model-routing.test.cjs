@@ -14,8 +14,15 @@ const hook = path.join(root, 'brain/_bin/hooks/adaptador-agentes.cjs')
 test('Codex informa modelo deste evento sem inferir esforço ou reutilizar evento anterior; Claude não recebe modelo', t => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-routing-'))
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }))
+  // A origem do Brain não versiona o índice gerado pelo setup.
+  const project = path.join(tmp, 'projeto')
+  const installedHook = path.join(project, path.relative(root, hook))
+  fs.mkdirSync(path.dirname(installedHook), { recursive: true })
+  fs.copyFileSync(hook, installedHook)
+  fs.cpSync(path.join(root, 'brain/_bin/lib'), path.join(project, 'brain/_bin/lib'), { recursive: true })
+  fs.writeFileSync(path.join(project, 'brain/INDICE.md'), '# Índice\n')
   const send = (event, payload, client = 'codex') => {
-    const result = spawnSync(process.execPath, [hook, event, client], { cwd: root, encoding: 'utf8', env: { ...process.env, TMPDIR: tmp }, input: JSON.stringify(payload) })
+    const result = spawnSync(process.execPath, [installedHook, event, client], { cwd: project, encoding: 'utf8', env: { ...process.env, TMPDIR: tmp }, input: JSON.stringify(payload) })
     assert.equal(result.status, 0, result.stderr)
     return JSON.parse(result.stdout).hookSpecificOutput?.additionalContext || ''
   }

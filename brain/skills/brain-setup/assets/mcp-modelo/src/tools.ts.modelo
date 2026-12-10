@@ -1,0 +1,65 @@
+/**
+ * Contrato das ferramentas e registro. Cada ferramenta é um objeto simples
+ * (nome, descrição, JSON Schema de entrada e handler).
+ */
+
+import { ToolError, log } from "./config.js";
+
+export const MAX_RESPONSE_CHARS = 200_000;
+
+export interface ToolResult {
+  [key: string]: unknown;
+  content: { type: "text"; text: string }[];
+  isError?: boolean;
+}
+
+export interface ToolDef {
+  name: string;
+  description: string;
+  inputSchema: { type: "object"; properties: Record<string, unknown>; required?: string[] };
+  handler: (args: Record<string, unknown>) => ToolResult | Promise<ToolResult>;
+}
+
+export function textResult(text: string): ToolResult {
+  let body = text;
+  if (body.length > MAX_RESPONSE_CHARS) {
+    body =
+      body.slice(0, MAX_RESPONSE_CHARS) +
+      `\n\n[resposta truncada em ${MAX_RESPONSE_CHARS} caracteres]`;
+  }
+  return { content: [{ type: "text", text: body }] };
+}
+
+export function errorResult(message: string): ToolResult {
+  return { content: [{ type: "text", text: `ERRO: ${message}` }], isError: true };
+}
+
+export class ToolRegistry {
+  private readonly tools = new Map<string, ToolDef>();
+
+  add(tool: ToolDef): void {
+    if (this.tools.has(tool.name)) throw new Error(`Ferramenta duplicada: ${tool.name}`);
+    this.tools.set(tool.name, tool);
+  }
+
+  list(): Omit<ToolDef, "handler">[] {
+    return [...this.tools.values()].map(({ name, description, inputSchema }) => ({
+      name,
+      description,
+      inputSchema,
+    }));
+  }
+
+  async call(name: string, args: Record<string, unknown>): Promise<ToolResult> {
+    const tool = this.tools.get(name);
+    if (!tool) return errorResult(`Ferramenta desconhecida: ${name}`);
+    try {
+      return await tool.handler(args);
+    } catch (e) {
+      if (e instanceof ToolError) return errorResult(e.message);
+      // Detalhe só no stderr; a resposta não repassa mensagens internas (podem citar conteúdo).
+      log(`falha inesperada em ${name}:`, (e as Error)?.stack ?? e);
+      return errorResult("falha interna ao executar a ferramenta.");
+    }
+  }
+}

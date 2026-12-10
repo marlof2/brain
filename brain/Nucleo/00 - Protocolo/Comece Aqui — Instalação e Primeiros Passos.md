@@ -32,6 +32,9 @@ O setup pergunta se você quer abrir `brain/` no Obsidian. As mesmas notas
 funcionam em Markdown com ou sem o aplicativo. Após a instalação, o
 `AGENTS.md` orienta a leitura das skills em `brain/skills/`.
 
+Para um projeto com OpenAPI, consulte [Instalar MCP de Contrato](Instalar%20MCP%20de%20Contrato.md)
+se quiser oferecer consultas ao contrato da API no cliente de IA.
+
 Garantias que valem para qualquer instalação:
 
 - Não apagar conhecimento de um projeto existente para reinstalar o brain.

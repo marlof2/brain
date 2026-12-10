@@ -1,0 +1,45 @@
+#!/usr/bin/env node
+/**
+ * {{NOME}} — servidor MCP (somente stdio).
+ *
+ * Expõe o contrato da API (OpenAPI), as regras de negócio e o contrato de
+ * autenticação como ferramentas para agentes. stdout é o canal JSON-RPC:
+ * qualquer log vai para stderr.
+ */
+
+import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { SERVER_NAME, SERVER_VERSION, log } from "./config.js";
+import { registerContractTools } from "./contract-tools.js";
+import { registerDataTools } from "./data-tools.js";
+import { ToolRegistry } from "./tools.js";
+
+const registry = new ToolRegistry();
+registerContractTools(registry);
+registerDataTools(registry);
+
+async function main(): Promise<void> {
+  // Blindagem do canal stdio: erros não derrubam o transporte nem escrevem no stdout.
+  process.on("uncaughtException", (err) => log("uncaughtException:", err));
+  process.on("unhandledRejection", (reason) => log("unhandledRejection:", reason));
+  console.log = (...args: unknown[]) => log(...args);
+
+  const server = new Server(
+    { name: SERVER_NAME, version: SERVER_VERSION },
+    { capabilities: { tools: {} } }
+  );
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: registry.list() }));
+  server.setRequestHandler(CallToolRequestSchema, async (req) => {
+    const { name, arguments: args } = req.params;
+    return registry.call(name, (args ?? {}) as Record<string, unknown>);
+  });
+
+  await server.connect(new StdioServerTransport());
+  log("rodando (stdio).");
+}
+
+main().catch((e) => {
+  log("falha ao iniciar:", e);
+  process.exit(1);
+});

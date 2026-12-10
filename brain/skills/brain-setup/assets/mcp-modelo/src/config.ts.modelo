@@ -1,0 +1,95 @@
+/**
+ * Configuração e acesso seguro a arquivos.
+ *
+ * Regras: só lê os arquivos configurados, sempre dentro da raiz do projeto
+ * (sem "..", sem link simbólico para fora), nunca arquivos .env*, e nenhuma
+ * mensagem de erro repete trecho do conteúdo lido. Logs vão só para stderr.
+ */
+
+import dotenv from "dotenv";
+import { readFileSync, realpathSync, statSync } from "node:fs";
+import { dirname, isAbsolute, relative, resolve, basename } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+
+export const SERVER_NAME = "{{NOME}}";
+export const SERVER_VERSION = "1.0.0";
+
+// Pasta do servidor (mcp gerado) = pai de dist/. O .env mora aqui.
+dotenv.config({ path: resolve(__dirname, "..", ".env"), quiet: true });
+
+// Raiz do projeto: tudo que o servidor lê precisa estar dentro dela.
+export const PROJECT_ROOT = resolve(__dirname, "..", "{{RAIZ_REL}}");
+
+const MAX_FILE_BYTES = 20 * 1024 * 1024;
+
+function env(name: string, fallback: string): string {
+  const value = process.env[name]?.trim();
+  return value ? value : fallback;
+}
+
+export const CONFIG = {
+  openapi: env("OPENAPI_FILE", "{{OPENAPI}}"),
+  regras: env("BUSINESS_RULES_FILE", "{{REGRAS}}"),
+  auth: env("AUTH_CONTRACT_FILE", "{{AUTH}}"),
+};
+
+export class ToolError extends Error {}
+
+export function log(...args: unknown[]): void {
+  process.stderr.write(`[${SERVER_NAME}] ${args.join(" ")}\n`);
+}
+
+function isInside(root: string, target: string): boolean {
+  const rel = relative(root, target);
+  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+}
+
+const ENV_FILE = /^\.env(\.|$)/i;
+
+/** Resolve um caminho configurado e recusa o que escapa da raiz ou é .env*. */
+export function resolveInsideRoot(configured: string, label: string): string {
+  if (!configured.trim()) throw new ToolError(`${label}: caminho vazio.`);
+  const candidate = resolve(PROJECT_ROOT, configured);
+  if (!isInside(PROJECT_ROOT, candidate)) {
+    throw new ToolError(`${label}: caminho fora da raiz do projeto foi recusado.`);
+  }
+  if (ENV_FILE.test(basename(candidate))) {
+    throw new ToolError(`${label}: arquivos .env não são lidos por este servidor.`);
+  }
+  let real: string;
+  try {
+    real = realpathSync(candidate);
+  } catch {
+    throw new ToolError(
+      `${label}: arquivo não encontrado em ${relative(PROJECT_ROOT, candidate) || candidate}.`
+    );
+  }
+  if (!isInside(realpathSync(PROJECT_ROOT), real)) {
+    throw new ToolError(`${label}: o caminho aponta para fora da raiz do projeto (link simbólico).`);
+  }
+  if (ENV_FILE.test(basename(real))) {
+    throw new ToolError(`${label}: arquivos .env não são lidos por este servidor.`);
+  }
+  return real;
+}
+
+export function readInsideRoot(
+  configured: string,
+  label: string
+): { text: string; real: string; mtimeMs: number } {
+  const real = resolveInsideRoot(configured, label);
+  const stat = statSync(real);
+  if (!stat.isFile()) throw new ToolError(`${label}: não é um arquivo.`);
+  if (stat.size > MAX_FILE_BYTES) {
+    throw new ToolError(`${label}: arquivo maior que ${MAX_FILE_BYTES} bytes.`);
+  }
+  return { text: readFileSync(real, "utf8"), real, mtimeMs: stat.mtimeMs };
+}
+
+/** Lê um documento opcional; null quando não configurado. */
+export function readOptionalDoc(configured: string, label: string): string | null {
+  if (!configured) return null;
+  return readInsideRoot(configured, label).text;
+}

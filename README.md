@@ -6,6 +6,7 @@ escrever especificações e manter a documentação junto com o código.
 
 A base oficial fica no [GitLab da empresa](https://gitlab.saude.ba.gov.br/ndia/brain).
 Cada projeto mantém seu próprio conhecimento em `brain/Projeto/`.
+A primeira versão oficial é a [v1.0.0](https://gitlab.saude.ba.gov.br/ndia/brain/-/tags/v1.0.0).
 
 ## Instalar em um projeto
 
@@ -33,7 +34,7 @@ git clone git@gitlab.saude.ba.gov.br:ndia/brain.git "$brain_source" &&
 | --- | --- |
 | Cliente de IA | Use `--client kiro`, `--client codex` ou `--client claude`. Omita a opção para instalar só a base. |
 | Obsidian | Responda à pergunta do terminal. Em execução não interativa, informe `--obsidian sim` ou `--obsidian nao`. |
-| Revisão | O padrão é a branch padrão da origem. Para uma tag ou commit, faça checkout dessa revisão no clone e informe a mesma referência em `--ref`. |
+| Revisão | O padrão é acompanhar a branch padrão. Para reproduzir a versão inicial, clone com `--branch v1.0.0` e passe `--ref v1.0.0` ao instalador. |
 
 O setup cria `brain/`, prepara a estrutura inicial de `brain/Projeto/` e
 configura o cliente escolhido. Em arquivos de configuração existentes, ele
@@ -59,6 +60,20 @@ ao agente o procedimento que corresponde à tarefa.
 
 Em projetos grandes, use `brain-init` por etapas. Comece pelos módulos mais
 críticos e amplie a documentação conforme a equipe revisa o que foi mapeado.
+
+## MCP de contrato da API
+
+Se o projeto já tem uma especificação OpenAPI, você pode gerar um servidor MCP
+local para o agente consultar endpoints, schemas, regras de negócio e contrato
+de autenticação. Após o setup, rode o gerador na raiz do projeto.
+
+```sh
+node brain/skills/brain-setup/scripts/gerar-mcp.cjs --openapi docs/openapi.json
+```
+
+A geração é opcional e cria `mcp/` no projeto. O servidor usa stdio e consulta
+documentos em leitura. O [guia do MCP de contrato](brain/Nucleo/00%20-%20Protocolo/Instalar%20MCP%20de%20Contrato.md)
+mostra como compilar, testar e registrar o servidor no cliente escolhido.
 
 ## Atualizar a base
 

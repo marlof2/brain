@@ -106,6 +106,11 @@ Se o pedido for instalar, encerre com a estrutura pronta e aponte para o mapa
 conhecimento inicial, prossiga com `brain-init` no mesmo trabalho. Use
 `brain-audit` quando o pedido envolver revisar conhecimento já preenchido.
 
+Quando o pedido incluir o MCP de contrato da API, confirme a spec OpenAPI do
+projeto e siga [Instalar MCP de Contrato](../../Nucleo/00%20-%20Protocolo/Instalar%20MCP%20de%20Contrato.md).
+O setup padrão disponibiliza o gerador. A geração de `mcp/` e o cadastro no
+cliente são opcionais.
+
 ## Limites
 
 Não altera código de negócio, banco ou deploy. Não aprova confiança de hooks em

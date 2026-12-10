@@ -1,0 +1,209 @@
+// Teste de fumaça: sobe o servidor por stdio, chama as 5 ferramentas de contrato e
+// verifica os limites de segurança (casos negativos com fixture temporária).
+// Uso: npm run build && npm run smoke
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+
+const serverDir = fileURLToPath(new URL("./", import.meta.url));
+const entry = fileURLToPath(new URL("./dist/index.js", import.meta.url));
+// Raiz do projeto (a mesma que o servidor usa): pasta do servidor + "{{RAIZ_REL}}".
+const projectRoot = resolve(serverDir, "{{RAIZ_REL}}");
+
+function connect(extraEnv = {}) {
+  const client = new Client({ name: "{{NOME}}-smoke", version: "1.0.0" });
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [entry],
+    cwd: serverDir,
+    env: { ...process.env, DOTENV_CONFIG_QUIET: "true", ...extraEnv },
+    stderr: "inherit",
+  });
+  return { client, transport, open: () => client.connect(transport) };
+}
+
+async function rawCall(client, name, args = {}) {
+  const result = await client.callTool({ name, arguments: args });
+  const text = result.content.filter((c) => c.type === "text").map((c) => c.text).join("\n");
+  return { text, isError: Boolean(result.isError) };
+}
+
+const { client, transport, open } = connect();
+
+async function call(name, args = {}) {
+  const { text, isError } = await rawCall(client, name, args);
+  assert.ok(!isError, `${name}: ${text}`);
+  assert.ok(text.length > 0, `${name}: resposta vazia`);
+  console.log(`OK ${name}`);
+  return text;
+}
+
+try {
+  await open();
+  const { tools } = await client.listTools();
+  for (const name of ["list_endpoints", "get_endpoint", "search_api", "get_business_rules", "get_auth_contract"]) {
+    assert.ok(tools.some((t) => t.name === name), `${name} não registrada`);
+  }
+
+  const listing = await call("list_endpoints");
+  const first = listing.split("\n").map((l) => l.match(/^([A-Z]+)\s+(\/\S*)/)).find(Boolean);
+  assert.ok(first, "nenhum endpoint listado: confira OPENAPI_FILE");
+  const [, method, path] = first;
+
+  const detail = await call("get_endpoint", { method, path });
+  assert.ok(detail.startsWith(`${method} ${path}`));
+  const word = path.split("/").filter(Boolean)[0] ?? path;
+  await call("search_api", { query: word });
+  await call("get_business_rules");
+  await call("get_auth_contract");
+
+  console.log(`MCP validado: ${tools.length} ferramentas disponíveis; 5 ferramentas de contrato verificadas.`);
+} finally {
+  await client.close();
+}
+
+// ---------------------------------------------------------------------------
+// Casos negativos: limites do servidor. A fixture mora num diretório temporário
+// criado aqui (dentro desta pasta, portanto dentro da raiz do projeto) e é removida no fim;
+// o que deve ficar "fora" da raiz mora em os.tmpdir(). Nenhuma configuração do servidor é afrouxada.
+// ---------------------------------------------------------------------------
+const SECRET = "SEGREDO_NAO_VAZAR_9f3a";
+const MAX_CHARS = 200_000; // MAX_RESPONSE_CHARS em src/tools.ts
+
+const inside = mkdtempSync(join(serverDir, ".smoke-"));
+const outside = mkdtempSync(join(tmpdir(), "mcp-smoke-fora-"));
+const rel = (p) => relative(projectRoot, p).split("\\").join("/");
+
+function schemaOp(schemaRef, extra = {}) {
+  return {
+    get: {
+      summary: "caso",
+      responses: { 200: { description: "ok", content: { "application/json": { schema: { $ref: schemaRef } } } } },
+      ...extra,
+    },
+  };
+}
+
+function writeSpec(name, paths, schemas) {
+  const file = join(inside, name);
+  writeFileSync(file, JSON.stringify({ openapi: "3.0.0", info: { title: "t", version: "1" }, paths, components: { schemas } }));
+  return rel(file);
+}
+
+async function withServer(env, fn) {
+  const s = connect({ AUTH_CONTRACT_FILE: "", BUSINESS_RULES_FILE: "", ...env });
+  await s.open();
+  try {
+    return await fn(s.client);
+  } finally {
+    await s.client.close();
+  }
+}
+
+let negatives = 0;
+async function negative(label, fn) {
+  await fn();
+  negatives++;
+  console.log(`OK negativo: ${label}`);
+}
+
+async function expectRefused(label, rulesPath, pattern) {
+  await negative(label, () =>
+    withServer({ BUSINESS_RULES_FILE: rulesPath }, async (c) => {
+      const r = await rawCall(c, "get_business_rules");
+      assert.ok(r.isError, `${label}: deveria ser recusado`);
+      assert.match(r.text, pattern, label);
+      assert.ok(!r.text.includes(SECRET), `${label}: a resposta vazou conteúdo do arquivo`);
+    })
+  );
+}
+
+try {
+  // Arquivos com conteúdo sensível, dentro e fora da raiz.
+  writeFileSync(join(inside, ".env"), `${SECRET}=1\n`);
+  writeFileSync(join(outside, "segredo.md"), `# ${SECRET}\n`);
+
+  await expectRefused("BUSINESS_RULES_FILE=.env recusado sem trecho do conteúdo", rel(join(inside, ".env")), /\.env/);
+  await expectRefused("BUSINESS_RULES_FILE=.env na raiz do projeto recusado", ".env", /\.env/);
+  await expectRefused(
+    "caminho com ../ que sai da raiz recusado",
+    relative(projectRoot, join(outside, "segredo.md")).split("\\").join("/"),
+    /fora da raiz/
+  );
+  await expectRefused("caminho absoluto fora da raiz recusado", join(outside, "segredo.md"), /fora da raiz/);
+
+  let canSymlink = true;
+  try {
+    symlinkSync(join(outside, "segredo.md"), join(inside, "atalho.md"));
+  } catch (e) {
+    if (e.code !== "EPERM" && e.code !== "EACCES") throw e;
+    canSymlink = false;
+    console.log("SKIP negativo: symlink para fora da raiz (sistema não permite criar links simbólicos)");
+  }
+  if (canSymlink) {
+    await expectRefused("symlink para fora da raiz recusado", rel(join(inside, "atalho.md")), /link simbólico/);
+  }
+
+  // $ref circular, inexistente e cadeia profunda.
+  const deep = {};
+  const DEPTH = 30; // > MAX_REF_DEPTH (20)
+  for (let i = 0; i < DEPTH; i++) {
+    deep[`D${i}`] = { type: "object", properties: { next: { $ref: `#/components/schemas/D${i + 1}` } } };
+  }
+  deep[`D${DEPTH}`] = { type: "string" };
+  const refsSpec = writeSpec(
+    "refs.json",
+    {
+      "/circular": schemaOp("#/components/schemas/Circ"),
+      "/inexistente": schemaOp("#/components/schemas/Nao"),
+      "/profundo": schemaOp("#/components/schemas/D0"),
+    },
+    {
+      Circ: { type: "object", properties: { self: { $ref: "#/components/schemas/Circ" } } },
+      ...deep,
+    }
+  );
+
+  await withServer({ OPENAPI_FILE: refsSpec }, async (c) => {
+    await negative("$ref circular marcado x-circular", async () => {
+      const r = await rawCall(c, "get_endpoint", { method: "GET", path: "/circular" });
+      assert.ok(!r.isError, r.text);
+      assert.ok(r.text.includes('"x-circular": true'), "x-circular ausente");
+    });
+    await negative("$ref inexistente marcado x-unresolved", async () => {
+      const r = await rawCall(c, "get_endpoint", { method: "GET", path: "/inexistente" });
+      assert.ok(!r.isError, r.text);
+      assert.ok(r.text.includes('"x-unresolved": true'), "x-unresolved ausente");
+    });
+    await negative("cadeia profunda de $ref marcada x-truncated", async () => {
+      const r = await rawCall(c, "get_endpoint", { method: "GET", path: "/profundo" });
+      assert.ok(!r.isError, r.text);
+      assert.ok(r.text.includes('"x-truncated": true'), "x-truncated ausente");
+    });
+  });
+
+  // Resposta grande: truncada no limite, com aviso.
+  const bigSpec = writeSpec(
+    "grande.json",
+    { "/grande": { get: { summary: "grande", description: "x".repeat(MAX_CHARS * 2), responses: { 200: { description: "ok" } } } } },
+    {}
+  );
+  await withServer({ OPENAPI_FILE: bigSpec }, async (c) => {
+    await negative("resposta grande truncada no limite", async () => {
+      const r = await rawCall(c, "get_endpoint", { method: "GET", path: "/grande" });
+      assert.ok(!r.isError, r.text);
+      assert.match(r.text, /truncada/);
+      assert.ok(r.text.length < MAX_CHARS + 2_000, `resposta com ${r.text.length} caracteres`);
+      assert.ok(r.text.length > MAX_CHARS / 2, "resposta curta demais para ter sido truncada no limite");
+    });
+  });
+
+  console.log(`Limites de segurança verificados: ${negatives} casos negativos.`);
+} finally {
+  rmSync(inside, { recursive: true, force: true });
+  rmSync(outside, { recursive: true, force: true });
+}

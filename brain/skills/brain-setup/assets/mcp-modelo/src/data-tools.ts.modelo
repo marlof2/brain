@@ -1,0 +1,13 @@
+/**
+ * PONTO DE EXTENSÃO — ferramentas de dados deste projeto.
+ *
+ * Vazio de propósito: a IA preenche este arquivo por projeto, conforme a nota
+ * "Instalar MCP de Contrato" no Brain. Registre cada ferramenta com
+ * registry.add({ name, description, inputSchema, handler }) (ver tools.ts).
+ */
+
+import type { ToolRegistry } from "./tools.js";
+
+export function registerDataTools(registry: ToolRegistry): void {
+  void registry; // nenhuma ferramenta de dados por padrão
+}

@@ -1,0 +1,167 @@
+/**
+ * Carga da spec OpenAPI (JSON ou YAML), listagem de endpoints e expansão de $ref.
+ */
+
+import { extname } from "node:path";
+import { statSync } from "node:fs";
+import { parse as parseYaml } from "yaml";
+import { CONFIG, ToolError, readInsideRoot, resolveInsideRoot } from "./config.js";
+
+export interface OpenApiDoc {
+  openapi?: string;
+  swagger?: string;
+  paths?: Record<string, Record<string, any>>;
+  components?: Record<string, any>;
+  [key: string]: any;
+}
+
+export interface EndpointSummary {
+  method: string;
+  path: string;
+  operationId?: string;
+  summary?: string;
+  tags: string[];
+}
+
+export const HTTP_METHODS = new Set([
+  "get",
+  "post",
+  "put",
+  "patch",
+  "delete",
+  "head",
+  "options",
+  "trace",
+]);
+
+const hasOwn = (o: unknown, k: string): boolean =>
+  o !== null && typeof o === "object" && Object.prototype.hasOwnProperty.call(o, k);
+
+let specCache: { real: string; mtimeMs: number; doc: OpenApiDoc } | null = null;
+
+function parseSpec(text: string, real: string): unknown {
+  const ext = extname(real).toLowerCase();
+  // Mensagens sem trecho do conteúdo: o arquivo pode conter dado sensível.
+  if (ext === ".yaml" || ext === ".yml") {
+    try {
+      return parseYaml(text, { maxAliasCount: 100 });
+    } catch {
+      throw new ToolError("A spec OpenAPI não é YAML válido.");
+    }
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new ToolError(
+      `A spec OpenAPI ${text.trim() === "" ? "está vazia" : "não é JSON válido"}. Exporte a spec para JSON ou YAML.`
+    );
+  }
+}
+
+/** Carrega a spec (com cache por caminho + data de modificação). */
+export function loadSpec(): OpenApiDoc {
+  if (!CONFIG.openapi) {
+    throw new ToolError("Nenhuma spec OpenAPI configurada. Defina OPENAPI_FILE.");
+  }
+  const realPath = resolveInsideRoot(CONFIG.openapi, "openapi");
+  const mtimeMs = statSync(realPath).mtimeMs;
+  if (specCache && specCache.real === realPath && specCache.mtimeMs === mtimeMs) {
+    return specCache.doc;
+  }
+  const { text, real } = readInsideRoot(CONFIG.openapi, "openapi");
+  const doc = parseSpec(text, real) as OpenApiDoc;
+  if (
+    !doc ||
+    typeof doc !== "object" ||
+    Array.isArray(doc) ||
+    (doc.openapi === undefined && doc.swagger === undefined && doc.paths === undefined)
+  ) {
+    throw new ToolError("O conteúdo não parece ser uma especificação OpenAPI.");
+  }
+  specCache = { real, mtimeMs, doc };
+  return doc;
+}
+
+export function listEndpoints(doc: OpenApiDoc): EndpointSummary[] {
+  const out: EndpointSummary[] = [];
+  for (const [path, ops] of Object.entries(doc.paths ?? {})) {
+    for (const [method, op] of Object.entries(ops ?? {})) {
+      if (!HTTP_METHODS.has(method.toLowerCase())) continue;
+      out.push({
+        method: method.toUpperCase(),
+        path,
+        operationId: typeof op?.operationId === "string" ? op.operationId : undefined,
+        summary: typeof op?.summary === "string" ? op.summary.split(/\r?\n/)[0] : undefined,
+        tags: Array.isArray(op?.tags) ? op.tags.map(String) : [],
+      });
+    }
+  }
+  return out;
+}
+
+export function getEndpoint(doc: OpenApiDoc, method: string, path: string) {
+  const verb = method.toLowerCase();
+  if (!HTTP_METHODS.has(verb) || !hasOwn(doc.paths, path)) return null;
+  const ops = doc.paths![path];
+  if (!hasOwn(ops, verb)) return null;
+  const op = ops[verb];
+  // Parâmetros de nível de caminho valem para todos os métodos: mescla na operação.
+  const shared = Array.isArray(ops.parameters) ? ops.parameters : [];
+  const own = Array.isArray(op?.parameters) ? op.parameters : [];
+  const operation = shared.length ? { ...op, parameters: [...shared, ...own] } : op;
+  return { method: method.toUpperCase(), path, operation };
+}
+
+function resolveRef(doc: OpenApiDoc, ref: string): any {
+  if (!ref.startsWith("#/")) return undefined;
+  let node: any = doc;
+  for (const raw of ref.slice(2).split("/")) {
+    const part = raw.replace(/~1/g, "/").replace(/~0/g, "~");
+    if (node === null || typeof node !== "object" || !hasOwn(node, part)) return undefined;
+    node = node[part];
+  }
+  return node;
+}
+
+function setKey(obj: Record<string, any>, key: string, value: unknown): void {
+  // defineProperty: uma chave "__proto__" vinda da spec vira dado, não protótipo.
+  Object.defineProperty(obj, key, { value, enumerable: true, writable: true, configurable: true });
+}
+
+export const MAX_REF_DEPTH = 20;
+export const MAX_REF_EXPANSIONS = 5000;
+
+/**
+ * Expande $ref internos recursivamente. Ref em expansão vira x-circular; ref
+ * inexistente vira x-unresolved; estouro de profundidade (20) ou do orçamento
+ * de expansões (5000) vira x-truncated.
+ */
+export function inlineRefs(
+  doc: OpenApiDoc,
+  node: any,
+  seen: Set<string> = new Set(),
+  budget: { left: number } = { left: MAX_REF_EXPANSIONS }
+): any {
+  if (Array.isArray(node)) return node.map((item) => inlineRefs(doc, item, seen, budget));
+  if (node && typeof node === "object") {
+    if (typeof node.$ref === "string") {
+      const ref: string = node.$ref;
+      if (seen.has(ref)) return { $ref: ref, "x-circular": true };
+      const target = resolveRef(doc, ref);
+      if (target === undefined) return { $ref: ref, "x-unresolved": true };
+      if (seen.size >= MAX_REF_DEPTH || budget.left <= 0) return { $ref: ref, "x-truncated": true };
+      budget.left--;
+      const next = new Set(seen);
+      next.add(ref);
+      const { $ref: _ignored, ...siblings } = node;
+      const expanded = inlineRefs(doc, target, next, budget);
+      return expanded && typeof expanded === "object" && !Array.isArray(expanded)
+        ? { ...expanded, ...siblings }
+        : expanded;
+    }
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(node)) setKey(out, k, inlineRefs(doc, v, seen, budget));
+    return out;
+  }
+  return node;
+}

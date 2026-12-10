@@ -1,0 +1,188 @@
+/**
+ * As 5 ferramentas genéricas de contrato:
+ * list_endpoints, get_endpoint, search_api, get_business_rules, get_auth_contract.
+ */
+
+import { CONFIG, readOptionalDoc } from "./config.js";
+import {
+  type EndpointSummary,
+  getEndpoint,
+  inlineRefs,
+  listEndpoints,
+  loadSpec,
+} from "./spec.js";
+import {
+  MAX_RESPONSE_CHARS,
+  type ToolRegistry,
+  errorResult,
+  textResult,
+} from "./tools.js";
+
+const endpointLine = (e: EndpointSummary): string =>
+  `${e.method.padEnd(6)} ${e.path}${e.summary ? `  — ${e.summary}` : ""}`;
+
+const byPathMethod = (a: EndpointSummary, b: EndpointSummary): number =>
+  a.path.localeCompare(b.path) || a.method.localeCompare(b.method);
+
+const str = (v: unknown): string => (typeof v === "string" ? v : "");
+
+// Endpoints de autenticação: por tag ou por segmento de caminho.
+const AUTH_TAG_RE = /auth|sess|login/i;
+const AUTH_PATH_RE = /(^|[/_-])(auth|login|logout|token|session|sessao|csrf|password|senha|me)([/_-]|$)/i;
+
+export function registerContractTools(registry: ToolRegistry): void {
+  registry.add({
+    name: "list_endpoints",
+    description:
+      "Lista os endpoints da API (método, caminho, resumo) a partir da spec OpenAPI. " +
+      "Filtros opcionais por tag e por texto.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        tag: { type: "string", description: "Filtra por tag (sem diferenciar maiúsculas)." },
+        search: { type: "string", description: "Filtra por texto no caminho ou no resumo." },
+      },
+    },
+    handler: (args) => {
+      let eps = listEndpoints(loadSpec());
+      const tag = str(args.tag).toLowerCase();
+      const search = str(args.search).toLowerCase();
+      if (tag) eps = eps.filter((e) => e.tags.some((t) => t.toLowerCase() === tag));
+      if (search) {
+        eps = eps.filter(
+          (e) =>
+            e.path.toLowerCase().includes(search) || (e.summary ?? "").toLowerCase().includes(search)
+        );
+      }
+      eps.sort(byPathMethod);
+      return textResult(
+        `${eps.length} endpoint(s):\n\n${eps.map(endpointLine).join("\n")}` +
+          `\n\nUse get_endpoint(method, path) para detalhes.`
+      );
+    },
+  });
+
+  registry.add({
+    name: "get_endpoint",
+    description:
+      "Detalhe completo de um endpoint (parâmetros, requestBody, respostas, segurança) com os $ref " +
+      "de schema resolvidos inline. Informe method e path exatamente como em list_endpoints. " +
+      "Use resolveRefs:false para ver os $ref crus.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        method: { type: "string", description: "Método HTTP (GET, POST, ...)." },
+        path: { type: "string", description: "Caminho exato do endpoint." },
+        resolveRefs: {
+          type: "boolean",
+          description: "Padrão true: inlina os $ref internos (com proteção contra ciclo e limites).",
+        },
+      },
+      required: ["method", "path"],
+    },
+    handler: (args) => {
+      const doc = loadSpec();
+      const method = str(args.method);
+      const path = str(args.path);
+      if (!method || !path) return errorResult("Informe 'method' e 'path'.");
+      const ep = getEndpoint(doc, method, path);
+      if (!ep) {
+        return errorResult(
+          `Endpoint não encontrado: ${method.toUpperCase()} ${path}. ` +
+            `Use list_endpoints para ver os disponíveis.`
+        );
+      }
+      const resolve = args.resolveRefs !== false;
+      const operation = resolve ? inlineRefs(doc, ep.operation) : ep.operation;
+      let body = JSON.stringify(operation, null, 2);
+      let aviso = "";
+      if (body.length > MAX_RESPONSE_CHARS) {
+        body = body.slice(0, MAX_RESPONSE_CHARS);
+        aviso = `\n\n[resposta truncada em ${MAX_RESPONSE_CHARS} caracteres; use resolveRefs=false para a forma compacta]`;
+      }
+      return textResult(
+        `${ep.method} ${ep.path}${resolve ? " ($ref resolvidos inline)" : ""}\n\n${body}${aviso}`
+      );
+    },
+  });
+
+  registry.add({
+    name: "search_api",
+    description: "Busca texto na spec (caminho, resumo, operationId, tags) e devolve os endpoints que combinam.",
+    inputSchema: {
+      type: "object",
+      properties: { query: { type: "string", description: "Termo de busca." } },
+      required: ["query"],
+    },
+    handler: (args) => {
+      const doc = loadSpec();
+      const query = str(args.query).toLowerCase();
+      if (!query) return errorResult("Informe 'query'.");
+      const eps = listEndpoints(doc)
+        .filter(
+          (e) =>
+            e.path.toLowerCase().includes(query) ||
+            (e.summary ?? "").toLowerCase().includes(query) ||
+            (e.operationId ?? "").toLowerCase().includes(query) ||
+            e.tags.some((t) => t.toLowerCase().includes(query))
+        )
+        .sort(byPathMethod);
+      if (!eps.length) return textResult(`Nenhum endpoint combina com "${query}".`);
+      return textResult(
+        `${eps.length} resultado(s) para "${query}":\n\n${eps.map(endpointLine).join("\n")}`
+      );
+    },
+  });
+
+  registry.add({
+    name: "get_business_rules",
+    description:
+      "Regras de negócio do projeto (arquivo markdown configurado em BUSINESS_RULES_FILE). " +
+      "Opcionalmente filtra por termo nos blocos de título ## / ###.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        section: { type: "string", description: "Termo para filtrar seções. Vazio devolve o arquivo todo." },
+      },
+    },
+    handler: (args) => {
+      const md = readOptionalDoc(CONFIG.regras, "regras");
+      if (md === null) {
+        return textResult("Nenhum arquivo de regras de negócio configurado (BUSINESS_RULES_FILE).");
+      }
+      const section = str(args.section).trim().toLowerCase();
+      if (!section) return textResult(md);
+      const hits = md.split(/\n(?=#{2,3} )/).filter((b) => b.toLowerCase().includes(section));
+      if (!hits.length) {
+        return textResult(`Nenhuma seção combina com "${section}". Chame sem 'section' para ver tudo.`);
+      }
+      return textResult(hits.join("\n\n"));
+    },
+  });
+
+  registry.add({
+    name: "get_auth_contract",
+    description:
+      "Contrato de autenticação/autorização: conteúdo do markdown configurado em AUTH_CONTRACT_FILE " +
+      "mais os endpoints de auth detectados na spec (por tag ou caminho).",
+    inputSchema: { type: "object", properties: {} },
+    handler: () => {
+      const parts: string[] = [];
+      const md = readOptionalDoc(CONFIG.auth, "auth");
+      parts.push(md ?? "Nenhum arquivo de contrato de autenticação configurado (AUTH_CONTRACT_FILE).");
+      try {
+        const eps = listEndpoints(loadSpec())
+          .filter((e) => e.tags.some((t) => AUTH_TAG_RE.test(t)) || AUTH_PATH_RE.test(e.path))
+          .sort(byPathMethod);
+        parts.push(
+          eps.length
+            ? `Endpoints de autenticação detectados (${eps.length}):\n\n${eps.map(endpointLine).join("\n")}`
+            : "Nenhum endpoint de autenticação detectado na spec."
+        );
+      } catch (e) {
+        parts.push(`Endpoints de autenticação indisponíveis: ${(e as Error).message}`);
+      }
+      return textResult(parts.join("\n\n---\n\n"));
+    },
+  });
+}
