@@ -10,6 +10,15 @@
       }
     },
     {
+      "name": "Brain: contexto do pedido",
+      "trigger": "UserPromptSubmit",
+      "action": {
+        "type": "command",
+        "command": "sh brain/brain.sh hook UserPromptSubmit kiro"
+      },
+      "timeout": 15
+    },
+    {
       "name": "Brain: conferir documentação",
       "trigger": "Stop",
       "action": {

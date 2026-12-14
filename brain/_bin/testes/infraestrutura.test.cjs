@@ -296,11 +296,24 @@ test('setup base não cria integrações e Kiro é acrescentado por escolha', { 
     /brain\/skills\/brain-init\/SKILL.md/)
   const hooks = JSON.parse(fs.readFileSync(path.join(target, '.kiro/hooks/brain.json'), 'utf8'))
   assert.equal(hooks.version, 'v1')
-  assert.deepEqual(hooks.hooks.map(hook => hook.trigger), ['SessionStart', 'Stop'])
+  assert.deepEqual(hooks.hooks.map(hook => hook.trigger), ['SessionStart', 'UserPromptSubmit', 'Stop'])
   for (const hook of hooks.hooks) {
     const output = passed(run(target, 'sh', ['-c', hook.action.command], { input: '{}' }))
     assert.ok(output.length > 0)
   }
+  const submit = hooks.hooks.find(hook => hook.trigger === 'UserPromptSubmit')
+  const input = JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: 'kiro-teste' })
+  const env = { ...process.env, TMPDIR: target, XDG_CONFIG_HOME: target,
+    USER_PROMPT: 'Como escolher o esforço de raciocínio com Model Routing? Marcador-sintético.' }
+  const onSubmit = () => passed(run(target, 'sh', ['-c', submit.action.command], { input, env }))
+  const output = onSubmit()
+  assert.match(output, /^Brain Model Routing: ativo/)
+  assert.match(output, /hook UserPromptSubmit executado/)
+  assert.match(output, /brain\/Nucleo\/[^\n]*Model Routing\.md/)
+  assert.doesNotMatch(output, /Marcador-sintético|hookSpecificOutput/)
+  assert.doesNotMatch(onSubmit(), /caminhos sugeridos/)
+  passed(run(target, 'sh', ['brain/brain.sh', 'roteamento', 'desligar'], { env }))
+  assert.match(onSubmit(), /^Brain Model Routing: desligado/)
   assert.match(passed(run(target, process.execPath, [...args, '--atualizar'])), /Nenhuma atualização pendente/)
   assert.equal(fs.existsSync(path.join(target, '.codex')), false)
   assert.equal(fs.existsSync(path.join(target, '.claude')), false)

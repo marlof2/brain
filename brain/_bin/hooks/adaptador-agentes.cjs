@@ -65,11 +65,14 @@ function routingEnabled() {
   } catch { return true }
 }
 
-function routingContext(model, effort) {
+function routingContext(model, effort, client) {
   if (!routingEnabled()) {
     return 'Brain Model Routing: desligado (modo manual). Não recomende nem imponha modelos ou aprovações próprias do roteamento; siga a escolha do usuário e as demais permissões.'
   }
   const instruction = 'Brain Model Routing: ativo. Avalie modelo e esforço separadamente antes de trabalho não trivial. Se recomendar mudar o modelo ou só o esforço, encerre o turno com o bloco de brain-fluxo na resposta final.'
+  if (client === 'kiro') {
+    return instruction + ' Use o catálogo Kiro em brain/skills/brain-setup/references/clientes/kiro-modelos.md. Modelo e esforço não informados pelo hook.'
+  }
   if (model === 'gpt-6-luna' || model === 'gpt-5.6-luna') {
     return instruction + ' Com Luna, leitura delimitada e resumo podem ser adequados. Para mapear código ou especificar comportamento existente, avalie Terra high. Para especificações complexas ou regras de backend complexas, avalie Sol 6.2 high. Compare com a etapa real antes de prosseguir.'
   }
@@ -112,6 +115,7 @@ function command(args, timeout = 8000) {
 }
 
 function context(event, text, client) {
+  if (client === 'kiro') return text
   if (client === 'gemini') return { injectSteps: [{ systemMessage: { systemMessage: text } }] }
   const output = {
     hookSpecificOutput: {
@@ -273,6 +277,7 @@ function readState(file, fallbackValue) {
 }
 
 function fallback(event, client, message) {
+  if (client === 'kiro') return message
   if (client === 'gemini' && event !== 'Stop') return context(event, message, client)
   if (event === 'Stop' && ['gemini', 'devin'].includes(client)) {
     console.error(message)
@@ -308,7 +313,7 @@ function codexTurnEffort({ transcript_path: file, turn_id: turn, model }) {
 }
 
 function entryRouting(event, payload, client) {
-  if (!['codex', 'claude'].includes(client)) return ''
+  if (!['codex', 'claude', 'kiro'].includes(client)) return ''
   const model = client === 'codex' && typeof payload.model === 'string' &&
     /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(payload.model) ? payload.model : undefined
   const effort = event === 'UserPromptSubmit' && model && routingEnabled() ? codexTurnEffort(payload) : undefined
@@ -316,7 +321,7 @@ function entryRouting(event, payload, client) {
     model ? 'Brain: modelo informado neste evento: ' + model : 'Brain: modelo deste evento indisponível',
     effort ? 'esforço observado no registro deste turno: ' + effort : 'esforço não informado pelo hook'
   ].join('; ') + '. '
-  return modelText + routingContext(event === 'UserPromptSubmit' ? model : undefined, effort)
+  return modelText + routingContext(event === 'UserPromptSubmit' ? model : undefined, effort, client)
 }
 
 // Só reconhece a pausa contratual emitida como mensagem completa da principal.
@@ -363,6 +368,15 @@ function pendingCodexRouting(file, payload, prompt) {
   return { context: instruction + ' Um pedido genérico de continuação não autoriza a retomada. Dúvidas e pedidos independentes podem ser atendidos.' }
 }
 
+function pruneSessionState() {
+  const expiry = Date.now() - 7 * 86400 * 1000
+  for (const file of fs.readdirSync(STATE)) {
+    if (!file.startsWith(KEY + '.') || !/\.(seen|stop|harness|finalizado|criticos|routing-pause)\.json$/.test(file)) continue
+    const full = path.join(STATE, file)
+    if (fs.lstatSync(full).mtimeMs < expiry) fs.rmSync(full, { force: true })
+  }
+}
+
 function handle(event, payload, client = 'codex') {
   const isGemini = client === 'gemini'
   const session = isGemini ? payload.conversationId : payload.session_id
@@ -372,7 +386,8 @@ function handle(event, payload, client = 'codex') {
   const routingFile = client === 'codex' && sessionPrefix && sessionPrefix + '.routing-pause.json'
 
   if (event === 'UserPromptSubmit' || event === 'PreInvocation') {
-    const prompt = isGemini ? payload.lastUserInput : payload.prompt ?? payload.user_prompt ?? payload.message
+    const prompt = isGemini ? payload.lastUserInput : payload.prompt ?? payload.user_prompt ?? payload.message ??
+      (client === 'kiro' ? process.env.USER_PROMPT : undefined)
     let pending = {}
     if (routingFile && event === 'UserPromptSubmit' && typeof prompt === 'string') {
       if (routingEnabled()) pending = pendingCodexRouting(routingFile, payload, prompt)
@@ -384,7 +399,8 @@ function handle(event, payload, client = 'codex') {
     if (typeof prompt !== 'string' || !prompt.trim()) return modelContext ? context(event, modelContext, client) : {}
     const choices = suggestions(prompt.slice(0, 16000))
     const seenFile = sessionPrefix && sessionPrefix + '.seen.json'
-    const seen = readState(seenFile, {})
+    const saved = readState(seenFile, null)
+    const seen = saved ?? {}
     const fresh = choices.filter(item => seen[item.path] !== item.hash)
     let text = (modelContext ? modelContext + '\n' : '') + 'Brain: caminhos sugeridos. Abra somente o necessário e confira a maturidade da nota.'
     let added = false
@@ -396,19 +412,17 @@ function handle(event, payload, client = 'codex') {
       added = true
       seen[item.path] = item.hash
     }
-    if (added && seenFile) atomicJson(seenFile, seen)
+    if (added && seenFile) {
+      if (client === 'kiro' && !saved) pruneSessionState()
+      atomicJson(seenFile, seen)
+    }
     const selectedContext = added ? text : modelContext
     return selectedContext ? context(event, selectedContext, client) : {}
   }
 
   if (event === 'SessionStart') {
     if (sessionPrefix) fs.rmSync(sessionPrefix + '.seen.json', { force: true })
-    const expiry = Date.now() - 7 * 86400 * 1000
-    for (const file of fs.readdirSync(STATE)) {
-      if (!file.startsWith(KEY + '.') || !/\.(seen|stop|harness|finalizado|criticos|routing-pause)\.json$/.test(file)) continue
-      const full = path.join(STATE, file)
-      if (fs.lstatSync(full).mtimeMs < expiry) fs.rmSync(full, { force: true })
-    }
+    pruneSessionState()
     const ready = fs.existsSync(path.join(ROOT, 'brain/INDICE.md'))
     const routing = entryRouting(event, payload, client)
     const text = PROTOCOL + (routing ? ' ' + routing + ' Brain: hook SessionStart executado. ' + VISIBILITY : '') + (ready ? '' : ' Índice ausente. Para preparar os derivados, execute ./brain/brain.sh iniciar quando houver autorização de escrita.')
@@ -781,7 +795,10 @@ function main() {
         ? entryRouting(event, payload, client)
         : ''
       output = fallback(event, client, 'Brain: falha na consulta. Confira o índice e use o ciclo manual.')
-      if (modelContext) output.hookSpecificOutput = context(event, modelContext, client).hookSpecificOutput
+      if (modelContext) {
+        if (client === 'kiro') output += ' ' + modelContext
+        else output.hookSpecificOutput = context(event, modelContext, client).hookSpecificOutput
+      }
     } finally {
       release()
     }
@@ -789,7 +806,9 @@ function main() {
     output = fallback(event, client, 'Brain: hook indisponível ou entrada inválida. Consulte o índice e use o ciclo manual.')
   }
 
-  console.log(JSON.stringify(output))
+  if (client === 'kiro') {
+    if (typeof output === 'string') console.log(output)
+  } else console.log(JSON.stringify(output))
 }
 
 if (require.main === module) {

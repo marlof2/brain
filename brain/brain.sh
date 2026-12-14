@@ -40,6 +40,7 @@ if [ -z "$NODE_BIN" ]; then
   if [ "$ACTION" = hook ]; then
     case "${2:-}:${1:-}" in
       claude:PreToolUse) exit 2 ;;
+      kiro:*) printf '%s\n' 'Brain: Node indisponível. Consulte o índice e use o ciclo manual.' ;;
       gemini:Stop|devin:Stop) printf '%s\n' '{}' ;;
       gemini:*) printf '%s\n' '{"injectSteps":[{"systemMessage":{"systemMessage":"Brain: Node indisponível. Consulte brain/INDICE.md."}}]}' ;;
       *) printf '%s\n' '{"systemMessage":"Brain: Node indisponível. Consulte brain/INDICE.md."}' ;;
